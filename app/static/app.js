@@ -251,3 +251,46 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   window.TypeAhead = { scan };
 })();
+
+// ---------------------------------------------------------------- store-category tier editor
+(function () {
+  document.querySelectorAll('.tier-editor').forEach((ed) => {
+    let cats = [];
+    try { cats = JSON.parse(ed.dataset.cats || '[]'); } catch (e) { cats = []; }
+    const hidden = ed.querySelector('input[type=hidden]');
+    const list = ed.querySelector('.tier-list');
+    const sync = () => {
+      const ids = [...list.querySelectorAll('select')].map((s) => s.value).filter(Boolean);
+      hidden.value = ids.join(',');
+      list.querySelectorAll('li').forEach((li, i) => {
+        li.querySelector('.tier-n').textContent = i + 1;
+        li.querySelector('.tier-up').disabled = i === 0;
+        li.querySelector('.tier-down').disabled = i === list.children.length - 1;
+      });
+    };
+    const row = (id) => {
+      const li = document.createElement('li');
+      const n = document.createElement('span'); n.className = 'tier-n';
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', 'Store category');
+      const blank = new Option('Choose a store category…', ''); sel.add(blank);
+      cats.forEach((c) => sel.add(new Option(c.name, c.id)));
+      if (id && !cats.some((c) => c.id === id)) sel.add(new Option('category #' + id + ' (not found — reload categories)', id));
+      sel.value = id || '';
+      const btn = (cls, label, title) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm ' + cls; b.textContent = label; b.title = title; b.setAttribute('aria-label', title); return b; };
+      const up = btn('tier-up', '↑', 'Move up'), down = btn('tier-down', '↓', 'Move down'), del = btn('tier-del', '✕', 'Remove tier');
+      up.onclick = () => { if (li.previousElementSibling) list.insertBefore(li, li.previousElementSibling); sync(); };
+      down.onclick = () => { if (li.nextElementSibling) list.insertBefore(li.nextElementSibling, li); sync(); };
+      del.onclick = () => { li.remove(); sync(); };
+      sel.onchange = sync;
+      li.append(n, sel, up, down, del);
+      return li;
+    };
+    const ids = [...list.querySelectorAll('li')].map((li) => li.dataset.id);
+    list.innerHTML = '';
+    ids.forEach((id) => list.appendChild(row(id)));
+    if (!ids.length) { list.appendChild(row('')); list.appendChild(row('')); }
+    ed.querySelector('.tier-add').onclick = () => { const li = row(''); list.appendChild(li); sync(); li.querySelector('select').focus(); };
+    sync();
+  });
+})();
