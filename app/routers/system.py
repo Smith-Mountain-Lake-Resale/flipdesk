@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from .. import config, settings
 from ..db import get_db
 from ..models import AutomationLog, JobRun, Listing, Notification, User
-from ..services import authn, automations, issues, notify, oidc, passkeys, scheduler
+from ..services import authn, automations, issues, listing_rules, notify, oidc, passkeys, scheduler
 from ..util import hash_password, utcnow
 from ..web import current_user_obj, form, redirect, render
 
@@ -61,7 +61,7 @@ def _save_group(f, group: str) -> dict:
 
 @router.post("/settings/{group}")
 async def settings_save(group: str, request: Request, db: Session = Depends(get_db)):
-    if group not in GROUPS and group != "automation":
+    if group not in GROUPS and group not in AUTOMATION_GROUPS:
         raise HTTPException(404)
     f = await form(request)
     vals = _save_group(f, group)
@@ -77,11 +77,21 @@ async def settings_save(group: str, request: Request, db: Session = Depends(get_
         me = current_user_obj(request)
         if me and not me.totp_enabled:
             note = " You'll be asked to set up your own authenticator now."
+    if group == "tiers" and "TIER_CATEGORIES" in vals:
+        known = {c["id"] for c in listing_rules.store_categories()}
+        ids = [x.strip() for x in vals["TIER_CATEGORIES"].split(",") if x.strip()]
+        ids = [x for i, x in enumerate(ids) if x not in ids[:i] and (not known or x in known)]
+        vals["TIER_CATEGORIES"] = ",".join(ids)
+        if vals.get("TIER_ENABLED") == "true" and len(ids) < 2:
+            vals["TIER_ENABLED"] = "false"
+            settings.set_many(db, vals)
+            return redirect("/automations#tiers", request, "Add at least two tiers before turning sale tiers on.", "err")
     settings.set_many(db, vals)
     scheduler.reschedule()
     if note:
         return redirect(f"/settings?tab={group}", request, "Settings saved." + note, "err" if "left on" in note else "ok")
-    back = "/automations" if group == "automation" else f"/settings?tab={group}"
+    back = {"automation": "/automations", "tiers": "/automations#tiers", "bestoffer": "/automations#bestoffer"}.get(
+        group, f"/settings?tab={group}")
     return redirect(back, request, "Settings saved.")
 
 
@@ -187,6 +197,19 @@ async def oidc_test(request: Request):
 
 
 # ------------------------------------------------------------------ automations
+AUTOMATION_GROUPS = ("automation", "tiers", "bestoffer")
+
+
+@router.post("/automations/store-categories")
+async def load_store_categories(request: Request, db: Session = Depends(get_db)):
+    await form(request)
+    try:
+        cats = listing_rules.load_store_categories(db)
+    except Exception as exc:
+        return redirect("/automations#tiers", request, f"Couldn't load store categories from eBay: {exc}", "err")
+    return redirect("/automations#tiers", request, f"Loaded {len(cats)} store categories from eBay.")
+
+
 @router.get("/automations")
 def automations_page(request: Request, db: Session = Depends(get_db)):
     campaigns, camp_err = [], None
@@ -202,7 +225,18 @@ def automations_page(request: Request, db: Session = Depends(get_db)):
     for lst in db.query(Listing).filter(Listing.status == "active", Listing.duration == "GTC",
                                         Listing.end_time <= utcnow() + timedelta(days=2)).order_by(Listing.end_time).limit(30):
         upcoming.append((lst, automations.reprice_target(lst.item, lst)))
+    tier_moves = listing_rules.tier_candidates(db)
+    best_offer = listing_rules.best_offer_candidates(db, include_unknown=True)
     return render(request, "automations.html", {
+        "tier_fields": [f for f in settings.group("tiers") if f["key"] != "TIER_CATEGORIES"],
+        "bo_fields": settings.group("bestoffer"),
+        "store_cats": listing_rules.store_categories(), "tier_ids": listing_rules.tier_ids(),
+        "tier_locked": settings.locked_by("TIER_CATEGORIES"),
+        "tier_moves": tier_moves[:40], "tier_due": sum(1 for _, p in tier_moves if p.get("is_due")),
+        "best_offer": best_offer[:40], "best_offer_count": len(best_offer),
+        "cat_name": listing_rules.category_name, "bo_limits": listing_rules.best_offer_limits,
+        "tier_unknown": settings.get("TIER_ENABLED") and db.query(Listing.id).filter(
+            Listing.status == "active", Listing.store_info_at.is_(None)).first() is not None,
         "fields": settings.group("automation"), "relist": relist, "promote": promote, "logs": logs,
         "campaigns": campaigns, "camp_err": camp_err, "upcoming": upcoming,
         "dry": settings.get("AUTOMATION_DRY_RUN"), "next_runs": scheduler.next_runs()})
