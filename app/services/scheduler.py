@@ -83,6 +83,16 @@ def _promote(db):
     return run_promote(db)
 
 
+def _tiers(db):
+    from .listing_rules import run_tiers
+    return run_tiers(db)
+
+
+def _best_offer(db):
+    from .listing_rules import run_best_offer
+    return run_best_offer(db)
+
+
 def _backup(db):
     from .data_io import run_backup
     return run_backup(db)
@@ -95,6 +105,8 @@ JOBS = {
     "full_sync": _full,
     "relist": _relist,
     "promote": _promote,
+    "tiers": _tiers,
+    "best_offer": _best_offer,
     "backup": _backup,
 }
 
@@ -121,6 +133,8 @@ def reschedule() -> None:
                        minutes=max(int(settings.get("SYNC_FINANCES_MINUTES") or 60), 15))
     _sched.add_job(run_job, "interval", args=["relist"], id="relist", minutes=20)
     _sched.add_job(run_job, "interval", args=["promote"], id="promote", hours=6)
+    _sched.add_job(run_job, "interval", args=["tiers"], id="tiers", hours=6, minutes=7)
+    _sched.add_job(run_job, "interval", args=["best_offer"], id="best_offer", hours=6, minutes=13)
     if settings.get("BACKUP_ENABLED"):
         _sched.add_job(run_job, "cron", args=["backup"], id="backup",
                        hour=int(settings.get("BACKUP_HOUR")) % 24, minute=17)
