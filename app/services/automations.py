@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .. import settings
 from ..models import AutomationLog, Item, Listing
 from ..util import utcnow
-from . import ebay, notify
+from . import ebay, listing_rules, notify
 from .sync import account, add_event, refresh_item_status
 
 
@@ -26,6 +26,8 @@ def reprice_target(item: Item | None, lst: Listing) -> float | None:
         return None
     if item is not None and not item.reprice_enabled:
         return None
+    if settings.get("TIER_ENABLED") and (lst.store_info_at is None or listing_rules.in_ladder(lst)):
+        return None   # sale-tier listings get a store-category move instead (unknown = don't risk a price cut)
     listed = (item.listed_at if item else None) or lst.start_time
     if listed and (utcnow() - listed).days < int(settings.get("REPRICE_AFTER_DAYS") or 0):
         return None
@@ -79,9 +81,16 @@ def run_relist(db: Session) -> str:
     max_n = int(settings.get("RELIST_MAX_PER_RUN") or 50)
     done = errors = 0
 
+    tier_at_relist = settings.get("TIER_ENABLED") and settings.get("TIER_MODE") == "at_relist"
+    if settings.get("TIER_ENABLED") and any(r == "due" for _, r in relist_candidates(db)):
+        try:
+            listing_rules.refresh_listing_details(db, acct, max_age_minutes=360)
+        except ebay.EbayError as exc:
+            _log(db, "relist", "error", f"Couldn't read store categories from eBay, tiers/repricing skipped this run: {exc}")
+
     # 1) retry listings we ended but failed to relist (never leave an item offline)
     for lst in db.query(Listing).filter(Listing.pending_relist.is_(True)).all():
-        _relist_one(db, acct, lst, lst.pending_relist_price, retry=True)
+        _relist_one(db, acct, lst, lst.pending_relist_price, retry=True, store_cat=lst.pending_relist_store_cat)
 
     # 2) new candidates
     for lst, reason in relist_candidates(db):
@@ -90,10 +99,14 @@ def run_relist(db: Session) -> str:
         if reason != "due":
             continue
         price = reprice_target(lst.item, lst)
+        store_cat = listing_rules.tier_due(lst) if tier_at_relist else None
         if dry:
             msg = f"Would end & relist “{lst.title}”"
             if price:
                 msg += f" and lower price {lst.price:.2f} → {price:.2f}"
+            if store_cat:
+                msg += (f" and move it from {listing_rules.category_name(getattr(lst, listing_rules._slot_attr()))}"
+                        f" to {listing_rules.category_name(store_cat)}")
             _log(db, "relist", "dry_run", msg, lst)
             done += 1
             continue
@@ -106,27 +119,33 @@ def run_relist(db: Session) -> str:
             continue
         lst.pending_relist = True
         lst.pending_relist_price = price
+        lst.pending_relist_store_cat = store_cat
         lst.end_time = utcnow()
         db.commit()
-        if _relist_one(db, acct, lst, price):
+        if _relist_one(db, acct, lst, price, store_cat=store_cat):
             done += 1
         else:
             errors += 1
     return f"{done} relisted{' (dry run)' if dry else ''}, {errors} errors"
 
 
-def _relist_one(db: Session, acct, lst: Listing, price: float | None, retry: bool = False) -> bool:
+def _relist_one(db: Session, acct, lst: Listing, price: float | None, retry: bool = False,
+                store_cat: str | None = None) -> bool:
     price_xml = f"<StartPrice>{price:.2f}</StartPrice>" if price else ""
+    store_xml = listing_rules.storefront_xml(lst, store_cat) if store_cat else ""
+    dropped = ""
     try:
         try:
             root = ebay.trading(db, acct, "RelistFixedPriceItem",
-                                f"<Item><ItemID>{lst.ebay_item_id}</ItemID>{price_xml}</Item>")
-        except ebay.EbayError:
-            if not price_xml:
+                                f"<Item><ItemID>{lst.ebay_item_id}</ItemID>{price_xml}{store_xml}</Item>")
+        except ebay.EbayError as first:
+            if not (price_xml or store_xml):
                 raise
-            # e.g. variation listings can't take an item-level price; relist as-is.
+            # e.g. variation listings can't take an item-level price; relist as-is rather than leave it ended.
             root = ebay.trading(db, acct, "RelistFixedPriceItem", f"<Item><ItemID>{lst.ebay_item_id}</ItemID></Item>")
-            price = None
+            dropped = f" — relisted unchanged because eBay refused the {'price' if price_xml else ''}" \
+                      f"{' and ' if price_xml and store_xml else ''}{'store category' if store_xml else ''} change: {first}"
+            price = store_cat = None
     except ebay.EbayError as exc:
         _log(db, "relist", "error", f"{'Retry r' if retry else 'R'}elist failed — item is currently ENDED on eBay: {exc}", lst)
         if not retry:
@@ -137,15 +156,19 @@ def _relist_one(db: Session, acct, lst: Listing, price: float | None, retry: boo
     new_id = ebay.text(root, "ItemID")
     now = utcnow()
     old_price = lst.price
+    old_cat = getattr(lst, listing_rules._slot_attr())
     lst.status = "relisted"
     lst.relisted_as = new_id
     lst.pending_relist = False
     lst.pending_relist_price = None
+    lst.pending_relist_store_cat = None
     new = Listing(ebay_item_id=new_id, item_id=lst.item_id, title=lst.title, sku=lst.sku,
                   price=price or lst.price, currency=lst.currency, quantity=lst.quantity, quantity_sold=0,
                   listing_type=lst.listing_type, duration=lst.duration, start_time=now,
                   end_time=now + timedelta(days=30), status="active", image_url=lst.image_url,
-                  url=f"https://www.ebay.com/itm/{new_id}", previous_ebay_item_id=lst.ebay_item_id, last_seen=now)
+                  url=f"https://www.ebay.com/itm/{new_id}", previous_ebay_item_id=lst.ebay_item_id, last_seen=now,
+                  store_cat_id=lst.store_cat_id, store_cat2_id=lst.store_cat2_id, best_offer=lst.best_offer,
+                  store_info_at=lst.store_info_at)
     db.add(new)
     db.flush()
     if lst.item:
@@ -154,9 +177,13 @@ def _relist_one(db: Session, acct, lst: Listing, price: float | None, retry: boo
         if price:
             add_event(db, lst.item, "price", f"Repriced {old_price:.2f} → {price:.2f}", new_id)
         refresh_item_status(db, lst.item)
+    if store_cat:
+        listing_rules.apply_tier_change(db, new, store_cat, "at relist")
     db.commit()
     msg = f"Relisted “{lst.title}” as {new_id}" + (f", price {old_price:.2f} → {price:.2f}" if price else "")
-    _log(db, "relist", "ok", msg, lst, new_id)
+    if store_cat:
+        msg += f", {listing_rules.category_name(old_cat)} → {listing_rules.category_name(store_cat)}"
+    _log(db, "relist", "ok" if not dropped else "error", msg + dropped, lst, new_id)
     return True
 
 

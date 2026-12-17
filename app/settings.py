@@ -40,7 +40,7 @@ REGISTRY: dict[str, tuple] = {
     "RELIST_SKIP_WATCHERS": ("0", "int", False, "automation", "Skip if watchers ≥ (0 = never skip)", "Watchers are lost on relist."),
     "RELIST_SKIP_WITH_SALES": ("true", "bool", False, "automation", "Skip multi-quantity listings that have sales", "Keeps sales history / best-match boost on proven sellers."),
     "RELIST_MAX_PER_RUN": ("50", "int", False, "automation", "Max relists per run", ""),
-    "REPRICE_ENABLED": ("false", "bool", False, "automation", "Reprice on relist", "Lowers price by a percentage each time an item is relisted."),
+    "REPRICE_ENABLED": ("false", "bool", False, "automation", "Reprice on relist", "Lowers price by a percentage each time an item is relisted. Listings on the store-category sale-tier ladder are never repriced."),
     "REPRICE_PERCENT": ("5", "float", False, "automation", "Lower price by (%) per relist", ""),
     "REPRICE_MAX_REDUCTION_PERCENT": ("30", "float", False, "automation", "Maximum total reduction from original price (%)", "Item-level minimum price is also respected."),
     "REPRICE_AFTER_DAYS": ("30", "int", False, "automation", "Start repricing after item listed (days)", ""),
@@ -48,6 +48,20 @@ REGISTRY: dict[str, tuple] = {
     "PROMOTE_AFTER_DAYS": ("30", "int", False, "automation", "Promote after unsold for (days)", ""),
     "PROMOTE_CAMPAIGN_ID": ("", "str", False, "automation", "Campaign ID", "A RUNNING Promoted Listings General (cost per sale) campaign with manual listing selection."),
     "PROMOTE_AD_RATE": ("2.0", "float", False, "automation", "Ad rate (%)", "2.0 – 100.0"),
+    # ---- store-category sale tiers
+    "TIER_ENABLED": ("false", "bool", False, "tiers", "Store-category sale tiers", "Moves listings up an ordered list of your eBay Store categories as they age (e.g. Not on Sale → 10% Off → 15% Off). Markdown sale events attached to those categories show the “was / now” price. The listing price itself is never changed."),
+    "TIER_CATEGORIES": ("", "str", False, "tiers", "Tiers, in order", "Store category IDs, comma separated. Edit them with the tier list below."),
+    "TIER_SLOT": ("secondary", "choice:secondary,primary", False, "tiers", "Which store category holds the tier", "Only this one is changed; the other store category is kept."),
+    "TIER_DAYS": ("90", "int", False, "tiers", "Move up a tier after (days in the current tier)", "Counted from when the listing entered its tier. If FlipDesk doesn't know that yet, from when the item was first listed. Moving a listing yourself in Seller Hub restarts its clock."),
+    "TIER_MODE": ("as_soon_as_due", "choice:as_soon_as_due,at_relist", False, "tiers", "When to move a listing", "Revising the live listing keeps its item number, watchers and sales history. “Only at end & relist” waits for the next relist and moves the tier in place of the price drop."),
+    "TIER_MAX_PER_RUN": ("100", "int", False, "tiers", "Max tier moves per run", ""),
+    # ---- Best Offer
+    "BESTOFFER_ENABLED": ("false", "bool", False, "bestoffer", "Turn on Best Offer for aging listings", "Revises fixed-price listings that don't have Best Offer once they're old enough. Listings that already have it, and items with the per-item switch off, are left alone."),
+    "BESTOFFER_AFTER_DAYS": ("60", "int", False, "bestoffer", "After listed for (days)", "Counted from when the item was first listed, across relists."),
+    "BESTOFFER_AUTO_ACCEPT_PCT": ("0", "float", False, "bestoffer", "Auto-accept offers at or above (% of price)", "0 = off. e.g. 90 accepts offers of 90% or more. Must be under 100."),
+    "BESTOFFER_AUTO_DECLINE_PCT": ("0", "float", False, "bestoffer", "Auto-decline offers below (% of price)", "0 = off. e.g. 70 declines offers under 70%. eBay ignores automatic responses on listings in a markdown sale event."),
+    "BESTOFFER_MAX_PER_RUN": ("100", "int", False, "bestoffer", "Max listings per run", ""),
+    "STORE_CATEGORIES": ("[]", "json", False, "_internal", "Cached eBay Store categories", ""),
     # ---- alerts
     "ALERT_ON_SALE": ("true", "bool", False, "alerts", "Alert on new sale (with storage location)", ""),
     "ALERT_ON_ISSUES": ("true", "bool", False, "alerts", "Alert on detected errors", "Duplicate label charges, failed relists, etc."),
@@ -90,6 +104,13 @@ REGISTRY: dict[str, tuple] = {
     "BACKUP_ENABLED": ("true", "bool", False, "system", "Nightly database backup", "SQLite: copies the DB to /data/backups. External DB: writes a JSON export to /data/backups."),
     "BACKUP_KEEP": ("14", "int", False, "system", "Backups to keep", ""),
     "BACKUP_HOUR": ("3", "int", False, "system", "Backup hour (0–23, container TZ)", ""),
+}
+
+# friendlier names for some dropdown values (the stored value stays the same)
+CHOICE_LABELS: dict[str, dict[str, str]] = {
+    "TIER_SLOT": {"secondary": "Secondary store category", "primary": "Primary store category"},
+    "TIER_MODE": {"as_soon_as_due": "As soon as it's due (revise the live listing)",
+                  "at_relist": "Only at end & relist (instead of the price drop)"},
 }
 
 _cache: dict[str, str | None] = {}
@@ -197,7 +218,8 @@ def group(name: str) -> list[dict]:
         out.append({
             "key": key, "type": typ, "secret": secret, "label": label, "help": help_,
             "value": raw_display(key), "locked": locked_by(key),
-            "choices": typ.split(":", 1)[1].split(",") if typ.startswith("choice:") else None,
+            "choices": [(c, CHOICE_LABELS.get(key, {}).get(c, c)) for c in typ.split(":", 1)[1].split(",")]
+            if typ.startswith("choice:") else None,
         })
     return out
 

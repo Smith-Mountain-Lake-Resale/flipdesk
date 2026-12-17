@@ -156,6 +156,8 @@ def _apply_item_form(it: Item, f) -> None:
     it.relist_enabled = f.get("relist_enabled") == "on"
     it.reprice_enabled = f.get("reprice_enabled") == "on"
     it.promote_enabled = f.get("promote_enabled") == "on"
+    it.tier_enabled = f.get("tier_enabled") == "on"
+    it.best_offer_enabled = f.get("best_offer_enabled") == "on"
     bb = f.get("bulk_buy_id")
     it.bulk_buy_id = int(bb) if bb else None
 
@@ -163,7 +165,7 @@ def _apply_item_form(it: Item, f) -> None:
 @router.get("/inventory/new")
 def item_new(request: Request, db: Session = Depends(get_db)):
     it = Item(title="", quantity=1, relist_enabled=True, reprice_enabled=True, promote_enabled=True,
-              purchase_date=utcnow().date())
+              tier_enabled=True, best_offer_enabled=True, purchase_date=utcnow().date())
     bb = request.query_params.get("bulk")
     if bb:
         it.bulk_buy_id = int(bb)

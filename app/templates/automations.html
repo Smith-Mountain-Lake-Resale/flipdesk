@@ -2,10 +2,12 @@
 {% block title %}Automations{% endblock %}
 {% block content %}
 <div class="topbar">
-  <div><h1>Automations</h1><div class="sub">End &amp; relist before eBay's auto-renew, reprice aging inventory, and promote only what isn't selling on its own.</div></div>
+  <div><h1>Automations</h1><div class="sub">End &amp; relist before eBay's auto-renew, reprice or move aging inventory up your store's sale tiers, turn on Best Offer, and promote only what isn't selling on its own.</div></div>
   <div class="row">
     <form class="inline" method="post" action="/sync/relist">{{ csrf_input() }}<button class="btn">Run relist now</button></form>
     <form class="inline" method="post" action="/sync/promote">{{ csrf_input() }}<button class="btn">Run promotion now</button></form>
+    <form class="inline" method="post" action="/sync/tiers">{{ csrf_input() }}<button class="btn">Run sale tiers now</button></form>
+    <form class="inline" method="post" action="/sync/best_offer">{{ csrf_input() }}<button class="btn">Run Best Offer now</button></form>
   </div>
 </div>
 {% if dry %}<div class="note warn"><b>Dry-run mode is on.</b> Automations only write to the log below — nothing changes on eBay. Review the log, then turn dry-run off.</div>{% endif %}
@@ -30,16 +32,78 @@
   <div>
     <div class="card" style="padding:0">
       <div style="padding:14px 16px 4px"><h2>Renewing in the next 48 hours</h2></div>
-      <table><tr><th>Listing</th><th>Renews (UTC)</th><th class="r">Price</th><th class="r">Next price</th></tr>
+      <div class="tbl" style="border:0;border-radius:0"><table><tr><th>Listing</th><th>Renews (UTC)</th><th class="r">Price</th><th class="r">Next price</th></tr>
       {% for l, np in upcoming %}<tr><td class="trunc" style="max-width:260px">{% if l.item_id %}<a href="/inventory/{{ l.item_id }}">{{ l.title }}</a>{% else %}{{ l.title }}{% endif %}</td><td class="nowrap">{{ l.end_time|dt('%b %d %H:%M') }}</td><td class="r">{{ l.price|money }}</td><td class="r">{{ np|money if np else '—' }}</td></tr>
-      {% else %}<tr><td colspan="4" class="empty">Nothing renews in the next 48 hours.</td></tr>{% endfor %}</table>
+      {% else %}<tr><td colspan="4" class="empty">Nothing renews in the next 48 hours.</td></tr>{% endfor %}</table></div>
       {% set due = relist|selectattr(1, 'equalto', 'due')|list %}
       <p class="small" style="padding:6px 16px">{{ due|length }} listing(s) inside the relist window now.{% for l, r in relist if r != 'due' %}<br><span class="muted">{{ l.title[:50] }} — {{ r }}</span>{% endfor %}</p>
     </div>
     <div class="card" style="padding:0">
       <div style="padding:14px 16px 4px"><h2>Ready to promote</h2><div class="sub">Unsold past the delay and not yet promoted.</div></div>
-      <table>{% for l in promote[:12] %}<tr><td class="trunc" style="max-width:320px">{{ l.title }}</td><td class="r">{{ l.price|money }}</td></tr>{% else %}<tr><td class="empty">None right now.</td></tr>{% endfor %}</table>
+      <div class="tbl" style="border:0;border-radius:0"><table>{% for l in promote[:12] %}<tr><td class="trunc" style="max-width:320px">{{ l.title }}</td><td class="r">{{ l.price|money }}</td></tr>{% else %}<tr><td class="empty">None right now.</td></tr>{% endfor %}</table></div>
     </div>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card" id="tiers">
+    <form method="post" action="/settings/tiers">{{ csrf_input() }}
+      <h2>Store-category sale tiers</h2>
+      <p class="small muted">For stores that run markdown sale events on store categories such as <i>Not on Sale</i>, <i>10% Off</i>, <i>15% Off</i>. Each listing moves up one tier after the set number of days in its current tier. Listings in a category that isn't a tier are left alone, and so are listings already in the last tier.</p>
+      {% for f in tier_fields %}{{ setting_field(f) }}{% endfor %}
+      <div class="field">
+        <label>Tiers, lowest discount first</label>
+        {% if tier_locked %}<div class="help">🔒 Set by {{ tier_locked }}: {{ tier_ids|map(cat_name)|join(' → ') }}</div>
+        {% elif not store_cats %}<div class="note warn">Load your store categories from eBay first, then pick the tiers.</div>
+        {% else %}
+        <div class="tier-editor" data-cats='{{ store_cats|tojson }}'>
+          <input type="hidden" name="TIER_CATEGORIES" value="{{ tier_ids|join(',') }}">
+          <ol class="tier-list">{% for cid in tier_ids %}<li data-id="{{ cid }}">{{ cat_name(cid) }}</li>{% endfor %}</ol>
+          <button type="button" class="btn sm tier-add">+ Add tier</button>
+        </div>
+        <div class="help">The first tier is where a listing starts, e.g. <i>Not on Sale</i>. A listing moves one step at a time and never moves back down.</div>
+        {% endif %}
+      </div>
+      <div class="row"><button class="btn primary">Save</button></div>
+    </form>
+    <form method="post" action="/automations/store-categories" style="margin-top:8px">{{ csrf_input() }}
+      <button class="btn sm">{{ '↻ Reload' if store_cats else 'Load' }} my store categories from eBay</button>
+      {% if store_cats %}<span class="muted small">{{ store_cats|length }} categories</span>{% endif %}</form>
+    <details style="margin-top:8px"><summary>How sale tiers work</summary>
+      <p class="small">FlipDesk reads each active listing's store categories from eBay (<code>GetSellerList</code>) every few hours. When a listing has been in its tier for the set number of days, FlipDesk changes only the tier store category: either right away on the live listing (<code>ReviseFixedPriceItem</code>, which keeps the item number, watchers and sales history) or at the next end &amp; relist (<code>RelistFixedPriceItem</code>). Your markdown sale events must be set up to include listings by store category, so a listing moved into <i>15% Off</i> picks up that sale. Listings on the ladder are never repriced by FlipDesk. If you move a listing yourself in Seller Hub, its time in the new tier starts that day. Per-item switches are on each item's edit page.</p>
+      <p class="small">eBay only shows the strike-through price for listings that have been at the same price for a while before the sale applies. A listing that was just relisted or repriced may not show its discount straight away.</p>
+    </details>
+  </div>
+  <div class="card" style="padding:0">
+    <div style="padding:14px 16px 4px"><h2>Next tier moves</h2>
+      <div class="sub">{% if tier_due %}{{ tier_due }} due now{% else %}None due right now{% endif %}{% if tier_moves %} · showing the next {{ tier_moves|length }}{% endif %}</div></div>
+    {% if tier_unknown %}<p class="small" style="padding:0 16px">Some listings' store categories haven't been read from eBay yet. Run sale tiers now to read them.</p>{% endif %}
+    <div class="tbl" style="border:0;border-radius:0"><table><tr><th>Listing</th><th>Now in</th><th>Moves to</th><th class="r">When</th></tr>
+    {% for l, p in tier_moves %}<tr><td class="trunc" style="max-width:240px">{% if l.item_id %}<a href="/inventory/{{ l.item_id }}">{{ l.title }}</a>{% else %}{{ l.title }}{% endif %}</td>
+      <td class="small nowrap">{{ cat_name(p.current) }}</td><td class="small nowrap">{{ cat_name(p.next) }}</td>
+      <td class="r nowrap">{% if p.is_due %}<span class="pill ok">due</span>{% else %}in {{ p.days_left }}d{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">{{ 'No listings are in a tier below the top one.' if tier_ids else 'Set up tiers to see upcoming moves.' }}</td></tr>{% endfor %}</table></div>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card" id="bestoffer">
+    <form method="post" action="/settings/bestoffer">{{ csrf_input() }}
+      <h2>Best Offer</h2>
+      <p class="small muted">Turns on Best Offer for fixed-price listings once they reach the age you set. Listings that already have Best Offer are left alone, and relisting keeps it on.</p>
+      {% for f in bo_fields %}{{ setting_field(f) }}{% endfor %}
+      <button class="btn primary">Save</button>
+    </form>
+    <details style="margin-top:8px"><summary>Notes</summary>
+      <p class="small">Automatic accept/decline prices are worked out from each listing's price when Best Offer is turned on, and aren't changed after that. eBay doesn't use automatic responses for listings in a markdown sale event, so offers on those come to you. If eBay refuses the limits, FlipDesk turns Best Offer on without them and notes it in the log. Some categories don't allow Best Offer (for example cell phones, tablets and motors). Those listings show as errors in the log and are tried again next run. Turn off <b>Allow Best Offer automation</b> on an item to skip it.</p>
+    </details>
+  </div>
+  <div class="card" style="padding:0">
+    <div style="padding:14px 16px 4px"><h2>Ready for Best Offer</h2><div class="sub">Old enough and Best Offer not on yet{% if best_offer_count > best_offer|length %} · first {{ best_offer|length }} of {{ best_offer_count }}{% endif %}.</div></div>
+    <div class="tbl" style="border:0;border-radius:0"><table><tr><th>Listing</th><th class="r">Price</th><th class="r">Auto-accept</th><th class="r">Auto-decline</th></tr>
+    {% for l in best_offer %}{% set lim = bo_limits(l.price) %}<tr><td class="trunc" style="max-width:260px">{% if l.item_id %}<a href="/inventory/{{ l.item_id }}">{{ l.title }}</a>{% else %}{{ l.title }}{% endif %}{% if l.best_offer is none %} <span class="pill">not checked yet</span>{% endif %}</td>
+      <td class="r">{{ l.price|money }}</td><td class="r">{{ lim[0]|money if lim[0] else '—' }}</td><td class="r">{{ lim[1]|money if lim[1] else '—' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">None right now.</td></tr>{% endfor %}</table></div>
   </div>
 </div>
 <div class="card" style="padding:0">
