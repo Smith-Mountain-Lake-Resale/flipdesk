@@ -98,7 +98,7 @@ Your data lives in `./data`, `./config` (and your external database, if used), s
 | **Inventory reconciliation** | Printable count sheet (PDF) of what's listed on eBay — item, SKU/eBay #, location, expected qty, tick box, counted-qty box and notes — grouped shelf by shelf so you can confirm everything is really there. |
 | **Bulk buys** | Track a lot / storage unit as one purchase, split the cost evenly or by value, watch ROI over time. |
 | **Any marketplace** | Record Amazon, Poshmark, Mercari, Etsy, Facebook, in-person sales alongside eBay. |
-| **Automations** | End & relist GTC listings just before the 30-day auto-renew; reprice by % per relist with a max reduction and per-item floor; delayed promotion into a Promoted Listings campaign after N days unsold. Dry-run mode on by default, failed relists retried automatically. |
+| **Automations** | End & relist GTC listings just before the 30-day auto-renew; reprice by % per relist with a max reduction and per-item floor; delayed promotion into a Promoted Listings campaign after N days unsold; **store-category sale tiers** that move aging listings up your markdown-sale categories (Not on Sale → 10% Off → 15% Off…) instead of cutting the price; **Best Offer** turned on after N days, with optional auto-accept/decline limits. Dry-run mode on by default, failed relists retried automatically. |
 | **Auto-reconciliation** | Cancellations, full and partial refunds applied to sales; optional restock. |
 | **Error detection** | Duplicate shipping-label charges, label adjustments, fee credits, failed relists, sync and token problems. |
 | **Alerts** | “Sold — it's on Shelf B3” alerts in-app and via ntfy, Discord, generic webhook (Home Assistant, n8n…) or email. |
@@ -156,6 +156,23 @@ Scopes requested: `sell.inventory`, `sell.account`, `sell.fulfillment`, `sell.fi
 1. Leave **Dry-run** on, enable relist/reprice/promote, and watch the automation log for a few days.
 2. Set per-item minimum prices or turn automation off for specific items on their edit page.
 3. Turn dry-run off. Relists run every 20 minutes for listings inside the window; promotion runs every 6 hours.
+
+### Store-category sale tiers
+
+For eBay Stores that run **markdown sale events by store category**: make categories such as *Not on Sale*, *10% Off*, *15% Off*, *20% Off*, and attach a sale event to each discount category so it includes the listings in that category.
+
+1. **Automations → Store-category sale tiers → Load my store categories from eBay.**
+2. Pick the tiers in order, lowest discount first. The first tier is where listings start.
+3. Choose which store category holds the tier (**secondary** by default; the other one is never changed), the days in a tier before moving up (default 90), and when to move:
+   - **As soon as it's due** revises the live listing, so it keeps its item number, watchers and sales history.
+   - **Only at end & relist** moves the tier in the relist call instead of cutting the price.
+4. Check the **Next tier moves** list and the dry-run log, then turn dry-run off.
+
+Listings on the ladder are never repriced. Listings in a category that isn't a tier, or already in the last tier, are left alone, and a listing never moves back down. FlipDesk reads every active listing's store categories from eBay every few hours. If you move a listing yourself in Seller Hub, its time in the new tier starts that day. Turn **Allow store-category sale tiers** off on an item to skip it.
+
+### Best Offer after N days
+
+**Automations → Best Offer**: once a fixed-price listing is N days old (counted from when the item was first listed, across relists) and doesn't have Best Offer, FlipDesk turns it on. Optional auto-accept and auto-decline limits are set as a percentage of the listing's price at that moment. eBay doesn't apply automatic responses to listings in a markdown sale event, so offers on those come to you. If eBay refuses the limits for a listing, Best Offer is turned on without them. Categories that don't allow Best Offer (cell phones, tablets, motors…) show as errors in the log. Turn **Allow Best Offer automation** off on an item to skip it.
 
 ## Install it as an app (PWA)
 
@@ -268,6 +285,7 @@ Settings changed this way apply within ~15 seconds; no restart needed. Environme
 | `AUTH_MODE` | `local` | `none` only behind an authenticating proxy |
 | `SESSION_COOKIE_SECURE` | `false` | `true` when served only over HTTPS |
 | `PORT` | `8080` | |
+
 | `MFA_REQUIRED` | `false` | require TOTP for everyone |
 | `MFA_REQUIRED_FOR_OIDC` | `false` | also require FlipDesk TOTP for SSO users |
 | `PASSKEYS_ENABLED` | `true` | allow passkeys for local accounts |
@@ -303,4 +321,7 @@ python tests/test_locations.py   # locations, label layouts (HTML + PDF, QR deco
 python tests/test_recon.py       # reconciliation sheet page + PDF
 python tests/test_linking.py     # type-to-search linking, suggestions and merging
 python tests/test_adfees.py      # promoted-listing ad fees matched to their sales
+python tests/test_rules.py       # store-category sale tiers and Best Offer automation
 ```
+
+**Security updates.** `pip install pip-audit && pip-audit -r requirements.txt` checks the pinned packages against the PyPI/OSV advisory databases. Rebuild with `docker compose build --pull` so the image also picks up the latest Python and Debian security patches.
