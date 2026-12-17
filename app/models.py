@@ -138,6 +138,9 @@ class Item(Base):
     relist_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     reprice_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     promote_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    tier_enabled: Mapped[bool] = mapped_column(Boolean, default=True)        # store-category sale tiers
+    best_offer_enabled: Mapped[bool] = mapped_column(Boolean, default=True)  # turn on Best Offer when aged
+    tier_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # entered its current tier
     listed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     sold_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     written_off_at: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -181,6 +184,11 @@ class Listing(Base):
     promoted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     pending_relist: Mapped[bool] = mapped_column(Boolean, default=False)
     pending_relist_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pending_relist_store_cat: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    store_cat_id: Mapped[str | None] = mapped_column(String(24), nullable=True)    # primary store category
+    store_cat2_id: Mapped[str | None] = mapped_column(String(24), nullable=True)   # secondary store category
+    best_offer: Mapped[bool | None] = mapped_column(Boolean, nullable=True)       # None = not checked yet
+    store_info_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
