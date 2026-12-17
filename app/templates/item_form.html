@@ -30,6 +30,8 @@
     <label class="check"><input type="checkbox" name="relist_enabled" {{ 'checked' if it.relist_enabled }}> Allow end &amp; relist</label>
     <label class="check"><input type="checkbox" name="reprice_enabled" {{ 'checked' if it.reprice_enabled }}> Allow repricing</label>
     <label class="check"><input type="checkbox" name="promote_enabled" {{ 'checked' if it.promote_enabled }}> Allow delayed promotion</label>
+    <label class="check"><input type="checkbox" name="tier_enabled" {{ 'checked' if it.tier_enabled }}> Allow store-category sale tiers</label>
+    <label class="check"><input type="checkbox" name="best_offer_enabled" {{ 'checked' if it.best_offer_enabled }}> Allow Best Offer automation</label>
     <div class="field"><label>Minimum price (floor)</label><input type="number" step="0.01" name="min_price" value="{{ it.min_price if it.min_price is not none else '' }}"></div>
   </div>
 </div>

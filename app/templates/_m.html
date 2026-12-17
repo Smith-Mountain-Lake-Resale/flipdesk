@@ -32,7 +32,7 @@
   {% else %}
     <label for="f_{{ f.key }}">{{ f.label }}</label>
     {% if f.choices %}
-      <select id="f_{{ f.key }}" name="{{ f.key }}" {{ 'disabled' if f.locked }}>{% for c in f.choices %}<option {{ 'selected' if c == f.value }}>{{ c }}</option>{% endfor %}</select>
+      <select id="f_{{ f.key }}" name="{{ f.key }}" {{ 'disabled' if f.locked }}>{% for c, label in f.choices %}<option value="{{ c }}" {{ 'selected' if c == f.value }}>{{ label }}</option>{% endfor %}</select>
     {% elif f.secret %}
       <input id="f_{{ f.key }}" type="password" name="{{ f.key }}" placeholder="{{ '•••••••• (saved — leave blank to keep)' if f.value else '' }}" autocomplete="new-password" {{ 'disabled' if f.locked }}>
     {% elif f.type == 'json' %}
