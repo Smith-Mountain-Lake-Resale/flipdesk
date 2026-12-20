@@ -70,6 +70,9 @@ def import_all(db: Session, data: dict) -> dict:
                         f"SELECT setval(pg_get_serial_sequence('{table.name}','id'), "
                         f"COALESCE((SELECT MAX(id) FROM {table.name}), 1))"))
     settings.invalidate()
+    from . import replication
+    replication.backfill(db)
+    replication.rotate_epoch(db)  # every paired app re-downloads from scratch
     return counts
 
 
