@@ -4,7 +4,7 @@
 
 
 
-A self-hosted, web-based inventory and accounting application for eBay resellers: automatic eBay sync, real profit tracking, inventory, end-and-relist / repricing / delayed-promotion automations, error detection, expense and mileage ledger, income statement and a Schedule C–style tax report. One Docker container, your own eBay developer keys, your own database.
+Self-hosted inventory and accounting for eBay resellers: eBay sync, real profit per sale, shelf locations with QR labels, relist / repricing / sale-tier / Best Offer automations, expenses, mileage and Schedule C–style tax reports. Runs in Docker or as a Windows service, with offline Windows and Android apps. Your own eBay keys, no license fees.
 
 > This application uses the eBay API but is not endorsed or certified by eBay, Inc. The tax report organizes your records; it isn't tax advice.
 
