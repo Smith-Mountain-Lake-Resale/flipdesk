@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>FlipDesk Server</title>
+<style>
+:root{--bg:#f6f7f5;--panel:#fff;--panel2:#f1f3ef;--ink:#1b1f1c;--muted:#66706a;--line:#e1e5df;--accent:#1f7a4d;--accent-ink:#fff;--accent-soft:#e3f1e9;--warn:#b26b00;--warn-soft:#fff3dc;--bad:#b3261e;--bad-soft:#fde8e6;--info:#2b5fad;--info-soft:#e7eefb;--side:#16201b;--side-ink:#cfd8d2;--mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1311;--panel:#171c19;--panel2:#1d2420;--ink:#e7ece8;--muted:#93a198;--line:#2a332e;--accent:#3fae77;--accent-ink:#06130c;--accent-soft:#16301f;--warn:#e0a03a;--warn-soft:#33270f;--bad:#f0766c;--bad-soft:#3a1a17;--info:#7aa7ec;--info-soft:#15233a;--side:#0b0f0d;--side-ink:#b9c6be}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;display:flex;min-height:100vh}
+.side{width:210px;background:var(--side);color:var(--side-ink);padding:16px 10px;flex:none;display:flex;flex-direction:column}
+.brand{display:flex;gap:9px;align-items:center;font-weight:700;color:#fff;font-size:16px;padding:0 8px 16px}
+.brand svg{width:28px;height:28px}
+.side{gap:4px}
+.ico{width:18px;height:18px;flex:none}
+.side a{display:flex;align-items:center;gap:10px;color:var(--side-ink);padding:8px 10px;border-radius:8px;text-decoration:none;cursor:pointer;margin:1px 0}
+.side a span{flex:1}
+.side a:hover{background:rgba(255,255,255,.06)}
+.side a.on{background:rgba(255,255,255,.12);color:#fff;font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+.side .foot{font-size:12px;opacity:.7;padding:8px}
+.status{display:flex;align-items:center;gap:8px;margin:0 4px 10px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.06);font-size:12px;color:#fff}
+.status .dot{width:9px;height:9px;border-radius:50%;background:#888;flex:none}
+.status.ok .dot{background:#3fae77}.status.warn .dot{background:#e0a03a;animation:pulse 1.2s infinite}.status.bad .dot{background:#f0766c}
+@keyframes pulse{50%{opacity:.35}}
+.nb:empty{display:none}.nb{min-width:18px;height:18px;border-radius:99px;background:#e0a03a;color:#1b1f1c;font-size:11px;line-height:18px;text-align:center;padding:0 5px}
+.openfd{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:8px}
+.openfd .ico{width:16px;height:16px}
+@media (max-width:720px){body{flex-direction:column}.side{width:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:8px}.brand{padding:0 8px}.status{margin:0}
+  .tabs-nav{display:flex;width:100%;overflow:auto}.side a span{display:none}.side a{flex:1;justify-content:center}.side .foot,.openfd span{display:none}.openfd{margin:0 0 0 auto}main{max-height:none}}
+main{flex:1;padding:20px 26px;overflow:auto;max-height:100vh}h1{font-size:21px;margin:0 0 14px}h2{font-size:15px;margin:0 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.spacer{flex:1}.muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:var(--mono)}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:500}
+.btn:hover{background:var(--panel2)}.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.btn.danger{color:var(--bad)}.btn.sm{padding:3px 9px;font-size:12px}
+.btn:disabled{opacity:.5}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--panel2);color:var(--muted)}
+.pill.ok{background:var(--accent-soft);color:var(--accent)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.flash{padding:10px 12px;border-radius:8px;margin-bottom:12px;background:var(--info-soft);color:var(--info)}.flash.err{background:var(--bad-soft);color:var(--bad)}.flash.warn{background:var(--warn-soft);color:var(--warn)}.flash.ok{background:var(--accent-soft);color:var(--accent)}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:0 0 4px}.field{margin-bottom:12px}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+textarea{min-height:80px;font-family:var(--mono);font-size:12px}.check{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:400;color:var(--ink)}.check input{width:auto}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 12px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;font-weight:600;width:38%}
+pre{background:#0c100e;color:#cfe3d6;padding:12px;border-radius:8px;overflow:auto;max-height:62vh;font:12px/1.45 var(--mono);white-space:pre-wrap}
+.check-list div{padding:5px 0}.ok-i{color:var(--accent)}.bad-i{color:var(--bad)}.warn-i{color:var(--warn)}
+.radio{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer;font-weight:400;color:var(--ink);font-size:14px}.radio input{width:auto;margin-top:3px}
+.hidden{display:none}#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:9px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.show{opacity:.95}
+</style></head>
+<body>
+<nav class="side">
+  <div class="brand"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1f7a4d"/><g stroke="#fff" stroke-width="6.1"><path d="M23 36h37"/><path d="M35 64h37"/></g><g fill="#fff"><path d="M76 36 62 26v20z"/><path d="M24 64l14-10v20z"/></g></svg>FlipDesk Server</div>
+  <div class="status" id="status"><span class="dot"></span><span>Checking…</span></div>
+  <div class="tabs-nav" role="tablist">
+  <a data-tab="overview" class="on" role="tab" title="Ctrl+1"><svg class='ico' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Overview</span></a>
+  <a data-tab="internet" role="tab" title="Ctrl+2"><svg class='ico' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span>Internet &amp; HTTPS</span><b class="nb" id="nb-internet"></b></a>
+  <a data-tab="logs" role="tab" title="Ctrl+3"><svg class='ico' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg><span>Logs</span></a>
+  <a data-tab="settings" role="tab" title="Ctrl+4"><svg class='ico' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Settings</span></a>
+  </div>
+  <button class="btn primary openfd" id="openfd" disabled><svg class='ico' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d="M7 18a4 4 0 01-.5-8 6 6 0 0111.4 1.5A3.5 3.5 0 0117.5 18z"/></svg><span>Open FlipDesk</span></button>
+  <div class="foot" id="foot"></div>
+</nav>
+<main>
+<section id="overview"></section>
+<section id="internet" class="hidden"></section>
+<section id="logs" class="hidden"></section>
+<section id="settings" class="hidden"></section>
+</main>
+<div id="toast"></div>
+<script>
+/*RPC_TOKEN*/
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+async function call(name, ...args) {
+  if (window.mgrCall) return window.mgrCall(name, JSON.stringify(args));
+  const r = await fetch("/rpc", { method: "POST", headers: { "Content-Type": "application/json", "X-Token": window.__rpcToken }, body: JSON.stringify({ name, args }) });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d.result;
+}
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 3200); }
+let S = null, tab = "overview", formDirty = false;
+document.querySelectorAll("[data-tab]").forEach((a) => a.addEventListener("click", () => show(a.dataset.tab)));
+function show(t) {
+  tab = t;
+  document.querySelectorAll("[data-tab]").forEach((a) => a.classList.toggle("on", a.dataset.tab === t));
+  document.querySelectorAll("main section").forEach((s) => s.classList.toggle("hidden", s.id !== t));
+  render(true);
+}
+const pill = (cls, t) => `<span class="pill ${cls}">${esc(t)}</span>`;
+const ago = (iso) => { if (!iso || iso.startsWith("0001")) return "—"; const s = (Date.now() - new Date(iso)) / 1000; return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : new Date(iso).toLocaleDateString(); };
+const day = (iso) => !iso || iso.startsWith("0001") ? "—" : new Date(iso).toLocaleDateString();
+
+async function refresh() {
+  try { S = await call("state"); } catch (e) { toast(e.message); return; }
+  render(false);
+}
+setInterval(refresh, 3000);
+
+function renderNav() {
+  const st = S.status || {}, a = st.app || {};
+  const live = S.service === "running" && st.running && S.status_age < 15;
+  const [cls, txt] = S.service !== "running" ? ["bad", { stopped: "Service stopped", not_installed: "Service not installed", starting: "Starting…", stopping: "Stopping…" }[S.service] || "Service " + S.service]
+    : !live ? ["warn", "Starting…"]
+    : a.state === "running" ? ["ok", "FlipDesk is running"]
+    : a.state === "crashed" ? ["bad", "Restarting after a crash"] : ["warn", a.state === "starting" ? "FlipDesk is starting…" : "FlipDesk " + (a.state || "stopped")];
+  const box = $("#status"); box.className = "status " + cls; box.lastElementChild.textContent = txt;
+  const issues = (checklist().match(/class="(bad-i|warn-i)"/g) || []).length;
+  $("#nb-internet").textContent = issues > 0 ? issues : "";
+  const url = (st.lan_urls || [])[0];
+  const b = $("#openfd"); b.disabled = !url; b.dataset.open = url || "";
+}
+$("#openfd").addEventListener("click", (e) => { const u = e.currentTarget.dataset.open; if (u) call("open", u).catch((err) => toast(err.message)); });
+document.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || e.altKey || e.shiftKey) return;
+  const t = ["overview", "internet", "logs", "settings"][+e.key - 1];
+  if (t) { e.preventDefault(); show(t); }
+});
+
+function render(full) {
+  if (!S) return;
+  renderNav();
+  $("#foot").innerHTML = `${esc(S.hostname)}<br>Server ${esc(S.version)}${S.status?.app?.version ? " · FlipDesk " + esc(S.status.app.version) : ""}`;
+  renderOverview();
+  if (full || !formDirty) { if (tab === "internet") renderInternet(); if (tab === "settings") renderSettings(); }
+  if (full && tab === "logs") loadLogs();
+}
+
+function svcLine() {
+  const live = S.status && S.status.running && S.status_age < 15;
+  const st = S.service;
+  const cls = st === "running" && live ? "ok" : st === "running" || st === "starting" ? "warn" : "bad";
+  const label = { running: live ? "Running" : "Starting", stopped: "Stopped", starting: "Starting", stopping: "Stopping", not_installed: "Not installed", unknown: "Unknown" }[st] || st;
+  return pill(cls, label);
+}
+
+function appLine() {
+  const a = S.status?.app;
+  if (!a || S.service !== "running") return pill("", "—");
+  const m = { running: ["ok", "Running"], starting: ["warn", "Starting…"], crashed: ["bad", "Restarting after a crash"], stopped: ["", "Stopped"] }[a.state] || ["", a.state];
+  return pill(m[0], m[1]);
+}
+
+function checklist() {
+  const c = S.config, st = S.status || {};
+  const items = [];
+  const ok = (good, text, hint = "") => items.push(`<div><span class="${good === true ? "ok-i" : good === "warn" ? "warn-i" : "bad-i"}">${good === true ? "✔" : good === "warn" ? "!" : "✘"}</span> ${text}${hint ? `<div class="small muted" style="margin-left:18px">${hint}</div>` : ""}</div>`);
+  ok(c.https.mode === "acme" || c.https.mode === "custom" ? true : c.https.mode === "selfsigned" ? "warn" : false, "HTTPS with a trusted certificate",
+    c.https.mode === "off" ? "eBay only sends notifications to HTTPS addresses." : c.https.mode === "selfsigned" ? "Self-signed works for the apps on your network, but eBay won't accept it." : "");
+  if (c.https.mode === "acme") {
+    const cert = st.cert || {};
+    const good = cert.not_after && !cert.not_after.startsWith("0001");
+    ok(good ? true : "warn", good ? `Certificate for ${esc(cert.subject)} until ${day(cert.not_after)}` : "Certificate not issued yet", cert.error ? esc(cert.error) : good ? "" : "It's requested automatically once the ports are open and the domain points here.");
+  }
+  ok(c.upnp.enabled ? (st.upnp?.state === "mapped" ? true : "warn") : "warn", c.upnp.enabled ? `Router port forwarding (UPnP): ${esc(st.upnp?.state || "starting")}` : "Router port forwarding is manual",
+    st.upnp?.error ? esc(st.upnp.error) : st.upnp?.cgnat ? "Your internet provider uses carrier-grade NAT: incoming connections can't reach you. Ask your ISP for a public IP, or use a tunnel (Cloudflare Tunnel)." : !c.upnp.enabled ? "Forward TCP 443 (and 80) on your router to this computer, or turn on UPnP." : "");
+  if (c.ddns.provider !== "none") ok(st.ddns?.error ? false : st.ddns?.ip ? true : "warn", `Dynamic DNS ${esc(st.ddns?.name || "")} → ${esc(st.ddns?.ip || "…")}`, esc(st.ddns?.error || ""));
+  return items.join("");
+}
+
+function renderOverview() {
+  const st = S.status || {}, c = S.config, pub = st.public_url;
+  const listenErr = (st.listeners || []).filter((l) => l.error);
+  $("#overview").innerHTML = `<h1>Overview</h1>
+  ${st.config_error ? `<div class="flash err">Settings problem: ${esc(st.config_error)}</div>` : ""}
+  ${listenErr.map((l) => `<div class="flash err">${esc(l.purpose)}: ${esc(l.error)}</div>`).join("")}
+  ${st.app?.last_error && st.app.state !== "running" ? `<div class="flash warn">${esc(st.app.last_error)}</div>` : ""}
+  <div class="grid">
+   <div class="card"><h2>Server</h2><table>
+     <tr><th>Windows service</th><td>${svcLine()}</td></tr><tr><th>FlipDesk app</th><td>${appLine()}${st.app?.restarts ? ` <span class="small muted">${st.app.restarts} restart(s)</span>` : ""}</td></tr>
+     <tr><th>Running since</th><td>${S.service === "running" ? ago(st.started) : "—"}</td></tr></table>
+     <div class="row" style="margin-top:12px"><button class="btn primary" data-svc="start" ${S.service === "running" ? "disabled" : ""}>Start</button><button class="btn" data-svc="restart">Restart</button><button class="btn danger" data-svc="stop" ${S.service !== "running" ? "disabled" : ""}>Stop</button></div></div>
+   <div class="card"><h2>Open FlipDesk</h2>
+     ${(st.lan_urls || []).map((u) => `<div class="row" style="margin-bottom:6px"><span class="mono">${esc(u)}</span><span class="spacer"></span><button class="btn sm" data-open="${esc(u)}">Open</button></div>`).join("") || `<div class="muted">Start the server to see its addresses.</div>`}
+     ${pub ? `<div class="row" style="margin-top:8px"><span class="mono">${esc(pub)}</span>${pill("ok", "internet")}<span class="spacer"></span><button class="btn sm" data-open="${esc(pub)}">Open</button></div>` : ""}
+     <p class="small muted">Use the first address on other computers and in the FlipDesk apps on your network.</p></div>
+  </div>
+  <div class="grid">
+   <div class="card"><h2>Ready for eBay notifications?</h2><div class="check-list">${checklist()}</div></div>
+   <div class="card"><h2>eBay developer settings</h2>${pub ? `<p class="small muted">Paste these into developer.ebay.com (Alerts &amp; Notifications and your RuName). FlipDesk shows the verification token under Settings → eBay connection.</p>
+     ${[["Account deletion endpoint", pub + "/ebay/account-deletion"], ["Auth accepted URL", pub + "/ebay/callback"], ["Auth declined URL", pub + "/ebay/declined"], ["Privacy policy URL", pub + "/privacy"]].map(([l, u]) => `<div class="field"><label>${l}</label><div class="row"><input readonly value="${esc(u)}" class="mono" style="flex:1"><button class="btn sm" data-copy="${esc(u)}">Copy</button></div></div>`).join("")}`
+     : `<p class="muted">Set up <a href="#" data-goto="internet">Internet &amp; HTTPS</a> to get a public address for eBay.</p>`}</div>
+  </div>`;
+  wire($("#overview"));
+}
+
+function wire(root) {
+  root.querySelectorAll("[data-svc]").forEach((b) => b.onclick = async () => { b.disabled = true; try { toast(await call("service", b.dataset.svc)); } catch (e) { toast(e.message); } setTimeout(refresh, 800); });
+  root.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => call("open", b.dataset.open).catch((e) => toast(e.message)));
+  root.querySelectorAll("[data-copy]").forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast("Copied"); } catch { toast("Select the text and press Ctrl+C"); } });
+  root.querySelectorAll("[data-goto]").forEach((b) => b.onclick = (e) => { e.preventDefault(); show(b.dataset.goto); });
+  root.querySelectorAll("[data-action]").forEach((b) => b.onclick = async () => { try { await call("action", b.dataset.action); toast("Requested — watch the status"); } catch (e) { toast(e.message); } });
+}
+
+function renderInternet() {
+  const c = S.config, st = S.status || {};
+  const u = st.upnp || {}, cert = st.cert || {}, d = st.ddns || {};
+  formDirty = false;
+  $("#internet").innerHTML = `<h1>Internet &amp; HTTPS</h1>
+  <p class="muted">eBay delivers Marketplace Account Deletion notifications to a public <b>https://</b> address. FlipDesk Server can get a free Let's Encrypt certificate, open the ports on your router with UPnP, and keep a dynamic-DNS name pointed at your home connection.</p>
+  <form id="netf">
+  <div class="card"><h2>1. Your address</h2>
+    <label class="radio"><input type="radio" name="ddns" value="none" ${c.ddns.provider === "none" ? "checked" : ""}><span><b>I have my own domain</b><br><span class="small muted">Point an A record (e.g. flip.example.com) at your internet address yourself.</span></span></label>
+    <label class="radio"><input type="radio" name="ddns" value="duckdns" ${c.ddns.provider === "duckdns" ? "checked" : ""}><span><b>DuckDNS</b> (free)<br><span class="small muted">Sign in at duckdns.org, add a subdomain, copy your token.</span></span></label>
+    <label class="radio"><input type="radio" name="ddns" value="cloudflare" ${c.ddns.provider === "cloudflare" ? "checked" : ""}><span><b>Cloudflare DNS</b><br><span class="small muted">API token with Zone:Read + DNS:Edit. The record is kept DNS-only (not proxied).</span></span></label>
+    <div class="fgrid" data-for="duckdns"><div class="field"><label>DuckDNS subdomain</label><input name="duckdns_domain" value="${esc(c.ddns.duckdns_domain)}" placeholder="myflipdesk"></div><div class="field"><label>DuckDNS token</label><input name="duckdns_token" type="password" value="${esc(c.ddns.duckdns_token)}"></div></div>
+    <div class="fgrid" data-for="cloudflare"><div class="field"><label>Zone</label><input name="cloudflare_zone" value="${esc(c.ddns.cloudflare_zone)}" placeholder="example.com"></div><div class="field"><label>Record</label><input name="cloudflare_record" value="${esc(c.ddns.cloudflare_record)}" placeholder="flip.example.com"></div><div class="field"><label>API token</label><input name="cloudflare_token" type="password" value="${esc(c.ddns.cloudflare_token)}"></div></div>
+    ${c.ddns.provider !== "none" ? `<div class="small">Status: ${d.error ? `<span class="bad-i">${esc(d.error)}</span>` : d.ip ? `${esc(d.name)} → <b>${esc(d.ip)}</b> (${ago(d.updated)})` : "waiting…"} <button type="button" class="btn sm" data-action="ddns-refresh">Update now</button></div>` : ""}
+  </div>
+  <div class="card"><h2>2. HTTPS</h2>
+    <div class="fgrid"><div class="field"><label>Certificate</label><select name="mode">
+      <option value="acme" ${c.https.mode === "acme" ? "selected" : ""}>Let's Encrypt (free, recommended)</option>
+      <option value="custom" ${c.https.mode === "custom" ? "selected" : ""}>My own certificate files</option>
+      <option value="selfsigned" ${c.https.mode === "selfsigned" ? "selected" : ""}>Self-signed (apps on my network only)</option>
+      <option value="off" ${c.https.mode === "off" ? "selected" : ""}>Off (LAN only, no eBay notifications)</option></select></div>
+      <div class="field"><label>Domain name</label><input name="domain" value="${esc(c.https.domain)}" placeholder="flip.example.com"></div>
+      <div class="field" data-mode="acme"><label>Email for Let's Encrypt</label><input name="email" type="email" value="${esc(c.https.email)}" placeholder="expiry warnings only"></div></div>
+    <div class="fgrid" data-mode="custom"><div class="field"><label>Certificate file (PEM, full chain)</label><input name="cert_file" value="${esc(c.https.cert_file)}" placeholder="C:\\certs\\fullchain.pem"></div><div class="field"><label>Key file (PEM)</label><input name="key_file" value="${esc(c.https.key_file)}" placeholder="C:\\certs\\privkey.pem"></div></div>
+    <div class="fgrid"><div class="field"><label>HTTPS port on this PC</label><input name="https_port" type="number" value="${c.https.port}"></div><div class="field"><label>HTTP port (certificates + redirect, 0 = off)</label><input name="http_port" type="number" value="${c.https.http_port}"></div></div>
+    <label class="check" data-mode="acme"><input type="checkbox" name="staging" ${c.https.staging ? "checked" : ""}>Use Let's Encrypt staging (testing — not trusted by eBay)</label>
+    ${cert.mode ? `<div class="small" style="margin-top:8px">Current certificate: ${cert.not_after && !cert.not_after.startsWith("0001") ? `<b>${esc(cert.subject)}</b> from ${esc(cert.issuer)}, valid until ${day(cert.not_after)}` : "none yet"}${cert.obtaining ? " · requesting…" : ""}${cert.error ? `<div class="bad-i">${esc(cert.error)}</div>` : ""}
+      ${c.https.mode === "acme" ? ` <button type="button" class="btn sm" data-action="obtain-cert">Get certificate now</button>` : ""}</div>` : ""}
+  </div>
+  <div class="card"><h2>3. Router port forwarding</h2>
+    <label class="check"><input type="checkbox" name="upnp" ${c.upnp.enabled ? "checked" : ""}>Open the ports automatically with UPnP</label>
+    <div class="fgrid" style="margin-top:8px"><div class="field"><label>Port on the internet side</label><input name="ext_port" type="number" value="${c.upnp.external_port}"></div></div>
+    <label class="check"><input type="checkbox" name="fwd_http" ${c.upnp.forward_http ? "checked" : ""}>Also forward port 80 (faster certificate checks, redirects http:// to https://)</label>
+    ${c.upnp.enabled ? `<table style="margin-top:10px"><tr><th>Status</th><td>${esc(u.state || "starting")}${u.gateway ? " — " + esc(u.gateway) : ""}</td></tr><tr><th>Internet address</th><td>${esc(u.external_ip || "—")}${u.cgnat ? ` ${pill("bad", "carrier-grade NAT")}` : ""}</td></tr>
+      ${(u.mappings || []).map((m) => `<tr><th>Port ${m.external} → ${esc(u.local_ip)}:${m.internal}</th><td>${m.ok ? pill("ok", "open") : `${pill("bad", "failed")} <span class="small">${esc(m.error)}</span>`}</td></tr>`).join("")}</table>
+      ${u.error ? `<div class="flash warn" style="margin-top:8px">${esc(u.error)}</div>` : ""}<button type="button" class="btn sm" data-action="upnp-refresh">Retry now</button>` : `<p class="small muted">Without UPnP, forward TCP ${c.upnp.external_port || 443} → this computer's port ${c.https.port}${c.https.http_port ? ` and 80 → ${c.https.http_port}` : ""} in your router. This PC's address: ${esc((S.lan_ips || []).join(", "))}.</p>`}
+  </div>
+  <div class="card"><h2>4. What the internet can reach</h2>
+    <label class="radio"><input type="radio" name="exposure" value="ebay" ${c.exposure === "ebay" ? "checked" : ""}><span><b>eBay notifications only</b> (recommended)<br><span class="small muted">Just the eBay endpoints and privacy page. Use FlipDesk from your own network.</span></span></label>
+    <label class="radio"><input type="radio" name="exposure" value="apps" ${c.exposure === "apps" ? "checked" : ""}><span><b>eBay + the FlipDesk apps</b><br><span class="small muted">Your phone can sync over mobile data. The web pages stay private.</span></span></label>
+    <label class="radio"><input type="radio" name="exposure" value="all" ${c.exposure === "all" ? "checked" : ""}><span><b>Everything</b><br><span class="small muted">The full web app is reachable from anywhere (sign-in and two-factor still apply).</span></span></label>
+  </div>
+  <div class="row"><button class="btn primary">Save &amp; apply</button><button type="button" class="btn" id="test">Test public address</button><span id="netmsg" class="small"></span></div>
+  </form>`;
+  const f = $("#netf");
+  const sync = () => {
+    const p = f.ddns.value, m = f.mode.value;
+    f.querySelectorAll("[data-for]").forEach((e) => e.classList.toggle("hidden", e.dataset.for !== p));
+    f.querySelectorAll("[data-mode]").forEach((e) => e.classList.toggle("hidden", e.dataset.mode !== m));
+    if (p === "duckdns" && f.duckdns_domain.value && (!f.domain.value || f.domain.value.endsWith(".duckdns.org"))) f.domain.value = f.duckdns_domain.value.replace(/\.duckdns\.org$/, "") + ".duckdns.org";
+    if (p === "cloudflare" && f.cloudflare_record.value && !f.domain.value) f.domain.value = f.cloudflare_record.value;
+  };
+  f.addEventListener("input", () => { formDirty = true; sync(); });
+  f.addEventListener("change", sync);
+  sync();
+  wire(f);
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const c2 = JSON.parse(JSON.stringify(S.config));
+    c2.ddns = { provider: f.ddns.value, duckdns_domain: f.duckdns_domain.value.trim(), duckdns_token: f.duckdns_token.value.trim(), cloudflare_zone: f.cloudflare_zone.value.trim(), cloudflare_record: f.cloudflare_record.value.trim(), cloudflare_token: f.cloudflare_token.value.trim() };
+    c2.https = { mode: f.mode.value, domain: f.domain.value.trim(), email: f.email.value.trim(), port: +f.https_port.value, http_port: +f.http_port.value, cert_file: f.cert_file.value.trim(), key_file: f.key_file.value.trim(), staging: f.staging.checked };
+    c2.upnp = { enabled: f.upnp.checked, external_port: +f.ext_port.value, forward_http: f.fwd_http.checked };
+    c2.exposure = f.exposure.value;
+    $("#netmsg").textContent = "Saving…";
+    try { const m = await call("saveConfig", JSON.stringify(c2)); formDirty = false; $("#netmsg").textContent = ""; toast(m); await refresh(); renderInternet(); }
+    catch (err) { $("#netmsg").innerHTML = `<span class="bad-i">${esc(err.message)}</span>`; }
+  });
+  $("#test").onclick = async () => { $("#netmsg").textContent = "Testing…"; try { $("#netmsg").innerHTML = `<span class="ok-i">${esc(await call("checkPublic"))}</span>`; } catch (err) { $("#netmsg").innerHTML = `<span class="bad-i">${esc(err.message)}</span>`; } };
+}
+
+
+async function loadLogs(which) {
+  which = which || $("#logwhich")?.value || "server";
+  const text = await call("logs", which, 400);
+  $("#logs").innerHTML = `<h1>Logs</h1><div class="row" style="margin-bottom:10px"><select id="logwhich" style="width:auto"><option value="server" ${which === "server" ? "selected" : ""}>Server (ports, HTTPS, UPnP)</option><option value="app" ${which === "app" ? "selected" : ""}>FlipDesk app</option></select><button class="btn" id="logref">Refresh</button><span class="spacer"></span><button class="btn" data-action="open-logs">Open logs folder</button></div><pre id="logpre">${esc(text || "(empty)")}</pre>`;
+  $("#logwhich").onchange = () => loadLogs($("#logwhich").value);
+  $("#logref").onclick = () => loadLogs();
+  wire($("#logs"));
+  const p = $("#logpre"); p.scrollTop = p.scrollHeight;
+}
+
+function renderSettings() {
+  const c = S.config;
+  formDirty = false;
+  const env = Object.entries(c.env || {}).map(([k, v]) => `${k}=${v}`).join("\n");
+  $("#settings").innerHTML = `<h1>Settings</h1><form id="setf"><div class="card"><h2>Network</h2><div class="fgrid">
+    <div class="field"><label>Port for your network (http)</label><input name="lan_port" type="number" value="${c.lan_port}"></div>
+    <div class="field"><label>Listen on</label><select name="bind_lan"><option value="0.0.0.0" ${c.bind_lan === "0.0.0.0" ? "selected" : ""}>Every network adapter</option><option value="127.0.0.1" ${c.bind_lan === "127.0.0.1" ? "selected" : ""}>This computer only</option></select></div>
+    <div class="field"><label>Internal app port</label><input name="app_port" type="number" value="${c.app_port}"></div></div></div>
+    <div class="card"><h2>FlipDesk</h2><div class="fgrid"><div class="field"><label>Time zone</label><input name="timezone" list="tz" value="${esc(c.timezone)}" placeholder="America/New_York">
+      <datalist id="tz">${["America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu", "America/Toronto", "Europe/London", "Europe/Berlin", "Australia/Sydney", "UTC"].map((z) => `<option value="${z}">`).join("")}</datalist></div>
+      <div class="field"><label>Public URL override</label><input name="public_url" value="${esc(c.public_url)}" placeholder="only if you use your own reverse proxy / tunnel"></div></div>
+      <div class="field"><label>Extra settings (one KEY=value per line — e.g. DB_TYPE=postgres, DB_HOST=…)</label><textarea name="env">${esc(env)}</textarea></div>
+      <p class="small muted">Data folder: <span class="mono">${esc(S.root)}</span> <button type="button" class="btn sm" data-action="open-data">Open</button> — back up this folder (it holds the database, photos and secret.key).</p></div>
+    <div class="row"><button class="btn primary">Save &amp; restart</button><span id="setmsg" class="small"></span></div></form>`;
+  const f = $("#setf");
+  f.addEventListener("input", () => formDirty = true);
+  wire(f);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const c2 = JSON.parse(JSON.stringify(S.config));
+    c2.lan_port = +f.lan_port.value; c2.bind_lan = f.bind_lan.value; c2.app_port = +f.app_port.value;
+    c2.timezone = f.timezone.value.trim(); c2.public_url = f.public_url.value.trim();
+    c2.env = {}; f.env.value.split(/\r?\n/).forEach((l) => { const i = l.indexOf("="); if (i > 0) c2.env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
+    try { toast(await call("saveConfig", JSON.stringify(c2))); formDirty = false; $("#setmsg").textContent = ""; refresh(); } catch (err) { $("#setmsg").innerHTML = `<span class="bad-i">${esc(err.message)}</span>`; }
+  };
+}
+
+refresh();
+</script>
+</body></html>
