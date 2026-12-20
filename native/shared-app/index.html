@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src *">
+<title>FlipDesk</title>
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" class="booting">
+  <aside class="side" id="side"></aside>
+  <div class="mainwrap">
+    <header class="top" id="top"></header>
+    <main id="view" tabindex="-1"><div class="boot"><img src="icons/icon.svg" alt="" width="56" height="56"><p>Opening FlipDesk…</p></div></main>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+</div>
+<div id="modal-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/jsQR.js"></script>
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>
