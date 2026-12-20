@@ -4,6 +4,7 @@ All notable changes to FlipDesk: the server and web app (Docker), FlipDesk Serve
 
 Each release's section becomes its GitHub release notes. Add changes under **Unreleased** as you make them; when you release, rename that heading to the new version and date. `tests/test_versions.py` fails if the version in `VERSION` has no section here.
 
+## [Unreleased]
 
 ## [1.8.0] - 2026-12-19
 
@@ -42,6 +43,7 @@ Each release's section becomes its GitHub release notes. Add changes under **Unr
 ### Fixed
 - FlipDesk Server for Windows always reported its own version as 1.0.0.
 - The **+ New** menu didn't open on phones.
+- Android: the top of the app was hidden under the status bar on Android 15. Android 15 always draws apps edge to edge, and the app's spacing for the status bar, navigation bar and keyboard was set on the WebView, which ignores it. It's now set on a container around the WebView.
 
 ## [1.7.0] - 2026-12-14
 
