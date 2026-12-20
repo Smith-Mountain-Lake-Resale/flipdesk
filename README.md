@@ -6,7 +6,7 @@
 
 Self-hosted inventory and accounting for eBay resellers: eBay sync, real profit per sale, shelf locations with QR labels, relist / repricing / sale-tier / Best Offer automations, expenses, mileage and Schedule C–style tax reports. Runs in Docker or as a Windows service, with offline Windows and Android apps. Your own eBay keys, no license fees.
 
-See: #12 for Google Play Store Beta testing
+See: https://github.com/Smith-Mountain-Lake-Resale/flipdesk/issues/12 for Google Play Store Beta testing
 
 > This application uses the eBay API but is not endorsed or certified by eBay, Inc. The tax report organizes your records; it isn't tax advice.
 
