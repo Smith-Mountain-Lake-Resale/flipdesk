@@ -12,7 +12,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -32,6 +34,7 @@ import java.io.IOException
  */
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
     private var pendingPermission: PermissionRequest? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraUri: Uri? = null
@@ -54,7 +57,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         web = WebView(this)
         web.setBackgroundColor(Color.TRANSPARENT)
-        setContentView(web)
+        // WebView ignores its own padding when drawing the page, so the system-bar insets go on a
+        // plain container around it instead (Android 15 draws every app edge to edge).
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
         applyInsets()
 
         val s = web.settings
@@ -77,16 +84,19 @@ class MainActivity : Activity() {
 
     /** Keep the page clear of the status bar, navigation bar and keyboard (edge-to-edge on Android 15+). */
     private fun applyInsets() {
-        web.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
+        root.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                WindowInsets.CONSUMED          // the page is already clear of the bars: CSS safe-area insets stay 0
             } else {
                 @Suppress("DEPRECATION")
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                @Suppress("DEPRECATION")
+                insets.consumeSystemWindowInsets()
             }
-            insets
         }
+        root.requestApplyInsets()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
