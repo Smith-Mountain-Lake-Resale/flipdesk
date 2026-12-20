@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from .. import settings
 from ..db import get_db
-from ..models import Passkey, User
-from ..services import authn, passkeys
+from ..models import ApiDevice, Passkey, User
+from ..services import authn, devices, passkeys
 from ..util import hash_password, verify_password
 from ..web import current_user_obj, flash, form, redirect, render
 
@@ -26,7 +26,21 @@ def _ctx(request: Request, me: User, db: Session) -> dict:
     return {"u": me, "left": authn.recovery_codes_left(me), "required": settings.get("MFA_REQUIRED"),
             "must_enroll": authn.must_enroll(me, method), "method": method,
             "oidc_trusted": not settings.get("MFA_REQUIRED_FOR_OIDC"),
-            "passkeys_ok": passkeys.allowed_for(me), "passkeys": passkeys.list_for(db, me)}
+            "passkeys_ok": passkeys.allowed_for(me), "passkeys": passkeys.list_for(db, me),
+            "devices": devices.list_for(db, me), "pair": _pair_ctx(request)}
+
+
+def _pair_ctx(request: Request) -> dict | None:
+    """A freshly created pairing code, shown on the Account page until it expires."""
+    import time
+    p = request.session.get("pair")
+    if not p or p.get("exp", 0) < time.time():
+        request.session.pop("pair", None)
+        return None
+    from ..services.locations import public_base
+    base = public_base(request)
+    link = f"flipdesk://pair?server={base}&code={p['code']}"
+    return {"code": p["code"], "server": base, "qr": authn.qr_svg(link), "minutes": max(int((p["exp"] - time.time()) // 60), 1)}
 
 
 @router.get("/account")
@@ -217,3 +231,25 @@ async def passkey_delete(pk_id: int, request: Request, db: Session = Depends(get
     except passkeys.PasskeyError as exc:
         return redirect("/account#passkeys", request, str(exc), "err")
     return redirect("/account#passkeys", request, "Passkey removed.")
+
+
+# ------------------------------------------------------------------ apps & devices
+@router.post("/account/devices/pair")
+async def device_pair_code(request: Request, db: Session = Depends(get_db)):
+    import time
+    await form(request)
+    me = _me(request, db)
+    code, ttl = devices.new_pairing_code(db, me)
+    request.session["pair"] = {"code": code, "exp": time.time() + ttl}
+    return redirect("/account#devices")
+
+
+@router.post("/account/devices/{dev_id}/revoke")
+async def device_revoke(dev_id: int, request: Request, db: Session = Depends(get_db)):
+    await form(request)
+    me = _me(request, db)
+    dev = db.query(ApiDevice).filter_by(id=dev_id, user_id=me.id).first()
+    if dev:
+        dev.revoked = True
+        db.commit()
+    return redirect("/account#devices", request, f"Disconnected {dev.name if dev else 'device'}.")
