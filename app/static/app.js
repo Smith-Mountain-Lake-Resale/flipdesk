@@ -32,6 +32,105 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.body.classList.remove('nav-open'); });
 
+// ---------- sidebar: collapsible groups + icon rail (remembered per browser) ----------
+(() => {
+  const get = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+  const closed = get('fd.nav.closed', []);
+  document.querySelectorAll('.grp[data-grp]').forEach((g) => {
+    if (closed.includes(g.dataset.grp) && !g.classList.contains('here')) g.open = false;
+    g.addEventListener('toggle', () => {
+      const set = new Set(get('fd.nav.closed', []));
+      if (g.open) set.delete(g.dataset.grp); else set.add(g.dataset.grp);
+      put('fd.nav.closed', [...set]);
+    });
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-rail-toggle]')) return;
+    const on = document.documentElement.classList.toggle('rail');
+    put('fd.nav.rail', on);
+  });
+  // "+ New" menu: close on outside click / Escape / choosing an item
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.newmenu[open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.menu-pop a')) d.open = false; });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.newmenu[open]').forEach((d) => { d.open = false; }); });
+})();
+
+// ---------- search everything (Ctrl/⌘-K or "/") ----------
+(() => {
+  const pal = document.getElementById('palette');
+  if (!pal) return;
+  const input = pal.querySelector('input'), list = pal.querySelector('.pal-list');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const svg = (a) => (a && a.querySelector('svg') ? a.querySelector('svg').outerHTML : '');
+  // pages and actions come from the menu itself, so they follow the user's role
+  const pages = [...document.querySelectorAll('.side nav a, .side-foot a[href^="/"]')].map((a) => ({
+    label: a.querySelector('.lbl') ? a.querySelector('.lbl').textContent.trim() : a.textContent.trim(), href: a.getAttribute('href'), icon: svg(a),
+    group: (a.closest('.grp') && a.closest('.grp').querySelector('summary .lbl').textContent.trim()) || 'Pages' }));
+  const actions = [...document.querySelectorAll('.menu-pop a')].map((a) => ({ label: a.textContent.trim(), href: a.getAttribute('href'), icon: svg(a) }));
+  let rows = [], sel = 0, timer = null, seq = 0, last = null;
+  const open = () => { last = document.activeElement; pal.hidden = false; input.value = ''; draw(''); input.focus(); };
+  const close = () => { pal.hidden = true; if (last && last.focus) last.focus(); };
+  const match = (txt, q) => q.split(/\s+/).every((w) => txt.toLowerCase().includes(w));
+  function render(groups) {
+    rows = [];
+    let h = '';
+    groups.forEach((g) => {
+      if (!g.rows.length) return;
+      h += `<div class="pal-grp">${esc(g.label)}</div>`;
+      g.rows.forEach((r) => {
+        const i = rows.length; rows.push(r);
+        const ic = r.img ? `<img src="${esc(r.img)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : (r.icon || '');
+        h += `<a class="pal-row" role="option" id="pal-${i}" data-i="${i}" href="${esc(r.href)}"><span class="pal-ic">${ic}</span><div><div class="t">${esc(r.label)}</div>${r.sub ? `<div class="s">${esc(r.sub)}</div>` : ''}</div></a>`;
+      });
+    });
+    list.innerHTML = h || `<div class="pal-empty">No matches</div>`;
+    sel = 0; mark();
+  }
+  function mark() {
+    list.querySelectorAll('.pal-row').forEach((el) => el.classList.toggle('on', +el.dataset.i === sel));
+    const on = list.querySelector('.pal-row.on');
+    if (on) { on.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', on.id); }
+  }
+  function draw(q) {
+    q = q.trim().toLowerCase();
+    const local = [
+      { label: 'Create', rows: actions.filter((a) => !q || match(a.label, q)).slice(0, q ? 4 : 7) },
+      { label: 'Go to', rows: pages.filter((p) => !q || match(`${p.label} ${p.group}`, q)).slice(0, q ? 6 : 0).map((p) => ({ ...p, sub: p.group !== 'Pages' ? p.group : '' })) },
+    ];
+    render(local);
+    clearTimeout(timer);
+    if (q.length < 2) return;
+    const my = ++seq;
+    timer = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/search/all?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+        if (!r.ok || my !== seq) return;
+        const data = await r.json();
+        if (my !== seq) return;
+        render([...(data.groups || []), ...local]);
+      } catch (e) { /* offline: pages and actions still work */ }
+    }, 160);
+  }
+  input.addEventListener('input', () => draw(input.value));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, rows.length - 1); mark(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); mark(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[sel]) location.href = rows[sel].href; }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+  pal.addEventListener('mousedown', (e) => { if (e.target === pal) close(); });
+  list.addEventListener('mousemove', (e) => { const r = e.target.closest('.pal-row'); if (r && +r.dataset.i !== sel) { sel = +r.dataset.i; mark(); } });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-palette]')) { e.preventDefault(); document.body.classList.remove('nav-open'); open(); } });
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target.closest && e.target.closest('input,textarea,select,[contenteditable]');
+    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); pal.hidden ? open() : close(); }
+    else if (e.key === '/' && !typing && pal.hidden) { e.preventDefault(); open(); }
+  });
+  if (/Mac|iPhone|iPad/.test(navigator.platform || '')) document.querySelectorAll('kbd').forEach((k) => { k.textContent = k.textContent.replace('Ctrl K', '⌘K'); });
+})();
+
 // ---------- PWA: service worker + install ----------
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));
