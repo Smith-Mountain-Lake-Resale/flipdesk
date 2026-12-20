@@ -1,0 +1,24 @@
+# FlipDesk server dependencies for the bundled Windows Python (win_amd64, CPython 3.12).
+# Mirrors flipdesk/requirements.txt, minus uvicorn[standard] (uvloop has no Windows build)
+# plus the packages pip would only add on Windows (markers are evaluated on the build machine).
+fastapi==0.148.0
+uvicorn==0.54.0
+h11
+SQLAlchemy==2.1.9
+Jinja2==3.1.6
+python-multipart==0.0.34
+httpx==0.28.1
+APScheduler==3.11.3
+itsdangerous==2.2.0
+PyYAML==6.0.4
+cryptography==50.0.2
+psycopg[binary]==3.3.9
+PyMySQL==1.2.4
+pyotp==2.10.0
+qrcode==8.2
+PyJWT[crypto]==2.15.1
+webauthn==3.0.1
+reportlab==5.1.2
+tzdata
+tzlocal
+colorama
