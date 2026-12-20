@@ -19,7 +19,7 @@
       <td class="nowrap"><a class="btn sm" href="?edit={{ m.id }}">Edit</a><form class="inline" method="post" action="/mileage/{{ m.id }}/delete" data-confirm="Delete this trip?">{{ csrf_input() }}<button class="btn sm danger">✕</button></form></td></tr>
     {% else %}<tr><td colspan="5" class="empty">No trips logged.</td></tr>{% endfor %}
   </table></div>
-  <div class="card">
+  <div class="card" id="form">
     <h2>{{ 'Edit trip' if edit else 'Log a trip' }}</h2>
     <form method="post" action="/mileage/save">{{ csrf_input() }}{% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
       <div class="fields">

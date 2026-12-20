@@ -12,7 +12,7 @@
     <td class="r">{{ r.revenue|money }}</td><td class="r {{ 'pos' if r.profit >= 0 else 'neg' }}">{{ r.profit|money }}</td><td class="r">{{ r.roi|pct }}</td></tr>
   {% else %}<tr><td colspan="9" class="empty">No bulk buys yet.</td></tr>{% endfor %}
 </table></div>
-<div class="card">
+<div class="card" id="form">
   <h2>New bulk buy</h2>
   <datalist id="sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
   <form method="post" action="/bulk-buys/new">{{ csrf_input() }}

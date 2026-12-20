@@ -73,6 +73,33 @@
         <p class="small muted">Browsers only offer installation when {{ APP_NAME }} is opened over HTTPS.</p>
       </details>
     </div>
+    <div class="card" id="devices">
+      <h2>Apps &amp; devices</h2>
+      <p class="sub">Connect the {{ APP_NAME }} Windows or Android app. The apps keep a copy of your inventory, sales and books so you can keep working without a connection, then sync when you're back online.</p>
+      {% if pair %}
+      <div class="row" style="align-items:center;gap:16px;margin-bottom:12px">
+        <div style="width:150px;height:150px;background:#fff;padding:6px;border-radius:8px">{{ pair.qr|safe }}</div>
+        <div>
+          <div class="small muted">Pairing code (one-time, expires in {{ pair.minutes }} min)</div>
+          <div class="mono" style="font-size:28px;letter-spacing:2px"><b>{{ pair.code }}</b></div>
+          <div class="small muted">Server: <span class="mono">{{ pair.server }}</span></div>
+          <div class="small">In the app choose <i>Use a pairing code</i>, or scan this QR code with the Android app.</div>
+        </div>
+      </div>
+      {% endif %}
+      {% if devices %}
+      <table style="margin-bottom:10px">
+        {% for d in devices %}
+        <tr>
+          <td><b>{{ d.name }}</b> <span class="pill">{{ d.platform or 'app' }}</span>
+            <div class="small muted">Connected {{ d.created_at|dt }} · last seen {{ d.last_seen|dt('%Y-%m-%d %H:%M') }} UTC{% if d.last_sync %} · last sync {{ d.last_sync|dt('%Y-%m-%d %H:%M') }}{% endif %}{% if d.app_version %} · v{{ d.app_version }}{% endif %}</div></td>
+          <td class="r nowrap"><form method="post" action="/account/devices/{{ d.id }}/revoke" class="inline" data-confirm="Disconnect “{{ d.name }}”? Changes it hasn't synced yet stay on that device until it's paired again.">{{ csrf_input() }}<button class="btn sm danger">Disconnect</button></form></td>
+        </tr>{% endfor %}
+      </table>
+      {% endif %}
+      <form method="post" action="/account/devices/pair">{{ csrf_input() }}<button class="btn {{ '' if devices else 'primary' }}">{{ 'New pairing code' if pair else 'Connect an app' }}</button></form>
+      <p class="small muted" style="margin-top:8px">“Sign out other sessions” also disconnects every app.</p>
+    </div>
     <div class="card">
       <h2>Sessions</h2>
       <p class="sub">Signs you out on every other browser and device. Changing your password does this automatically.</p>
