@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid as _uuid
 from datetime import date, datetime
 
 from sqlalchemy import (Boolean, Date, DateTime, Float, ForeignKey, Integer,
@@ -8,6 +9,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
 from .util import utcnow
+
+
+def new_uuid() -> str:
+    return str(_uuid.uuid4())
 
 
 class User(Base):
@@ -91,6 +96,9 @@ class Location(Base):
     """A shelf, bin or tote with a printable QR label."""
     __tablename__ = "locations"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # offline-client replication (see services/replication.py)
+    uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=new_uuid)
+    sync_version: Mapped[int] = mapped_column(Integer, default=1)
     code: Mapped[str] = mapped_column(String(20), unique=True, index=True)   # printed + encoded, e.g. L0007
     name: Mapped[str] = mapped_column(String(255), unique=True)
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -101,6 +109,9 @@ class Location(Base):
 class BulkBuy(Base):
     __tablename__ = "bulk_buys"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # offline-client replication (see services/replication.py)
+    uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=new_uuid)
+    sync_version: Mapped[int] = mapped_column(Integer, default=1)
     name: Mapped[str] = mapped_column(String(255))
     purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     total_cost: Mapped[float] = mapped_column(Float, default=0)
@@ -114,6 +125,9 @@ class Item(Base):
     """A product you own. One item can span many eBay listing IDs (relists)."""
     __tablename__ = "items"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # offline-client replication (see services/replication.py)
+    uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=new_uuid)
+    sync_version: Mapped[int] = mapped_column(Integer, default=1)
     sku: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(20), default="unlisted", index=True)
@@ -162,6 +176,9 @@ class Item(Base):
 class Listing(Base):
     __tablename__ = "listings"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # offline-client replication (see services/replication.py)
+    uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=new_uuid)
+    sync_version: Mapped[int] = mapped_column(Integer, default=1)
     ebay_item_id: Mapped[str] = mapped_column(String(40), unique=True)
     item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"), nullable=True, index=True)
     title: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -210,6 +227,9 @@ class Sale(Base):
     __tablename__ = "sales"
     __table_args__ = (UniqueConstraint("marketplace", "order_id", "line_item_id", name="uq_sale_line"),)
     id: Mapped[int] = mapped_column(primary_key=True)
+    # offline-client replication (see services/replication.py)
+    uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=new_uuid)
+    sync_version: Mapped[int] = mapped_column(Integer, default=1)
     marketplace: Mapped[str] = mapped_column(String(40), default="eBay", index=True)
     order_id: Mapped[str] = mapped_column(String(80), index=True)
     line_item_id: Mapped[str] = mapped_column(String(80), default="1")
@@ -310,6 +330,9 @@ class FinanceTransaction(Base):
 class Expense(Base):
     __tablename__ = "expenses"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # offline-client replication (see services/replication.py)
+    uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=new_uuid)
+    sync_version: Mapped[int] = mapped_column(Integer, default=1)
     expense_date: Mapped[date] = mapped_column(Date, index=True)
     category: Mapped[str] = mapped_column(String(80))
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -326,6 +349,9 @@ class Expense(Base):
 class MileageEntry(Base):
     __tablename__ = "mileage"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # offline-client replication (see services/replication.py)
+    uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=new_uuid)
+    sync_version: Mapped[int] = mapped_column(Integer, default=1)
     trip_date: Mapped[date] = mapped_column(Date, index=True)
     miles: Mapped[float] = mapped_column(Float)
     purpose: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -381,3 +407,43 @@ class DeletionNotice(Base):
     ebay_username: Mapped[str | None] = mapped_column(String(120), nullable=True)
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
     records_redacted: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# ======================================================================= apps & devices
+class ApiDevice(Base):
+    """A paired desktop/mobile app. Authenticates with a bearer token (only its hash is stored)."""
+    __tablename__ = "api_devices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    uuid: Mapped[str] = mapped_column(String(36), unique=True, default=new_uuid)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), default="Device")
+    platform: Mapped[str | None] = mapped_column(String(40), nullable=True)   # windows | android | browser
+    app_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    epoch: Mapped[int] = mapped_column(Integer, default=0)  # must equal user.session_epoch
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_sync: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PairingCode(Base):
+    """Short-lived one-time code shown on the Account page to connect an app."""
+    __tablename__ = "pairing_codes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SyncChange(Base):
+    """Append-only change feed that offline clients pull from (cursor = id)."""
+    __tablename__ = "sync_changes"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    entity: Mapped[str] = mapped_column(String(30), index=True)
+    uuid: Mapped[str] = mapped_column(String(36), index=True)
+    op: Mapped[str] = mapped_column(String(8))  # upsert | delete
+    ts: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

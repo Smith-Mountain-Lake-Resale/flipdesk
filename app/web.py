@@ -45,7 +45,7 @@ templates.env.globals["APP_VERSION"] = config.APP_VERSION
 
 PUBLIC_PATHS = ("/login", "/setup", "/static/", "/health", "/ebay/account-deletion", "/privacy", "/favicon",
                 "/auth/oidc/", "/manifest.webmanifest", "/sw.js", "/offline", "/apple-touch-icon",
-                "/auth/passkey/")
+                "/auth/passkey/", "/api/v1/", "/print/")  # /api/v1 uses bearer tokens (routers/api_v1.py)
 
 # Paths a signed-in user may visit while they're required to set up MFA.
 ENROLL_PATHS = ("/account/mfa", "/account/passkeys", "/logout", "/static/")
