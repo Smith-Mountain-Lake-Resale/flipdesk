@@ -46,6 +46,14 @@ async def lifespan(app: FastAPI):
         print(f"[finances] fee attribution check skipped: {exc}")
     finally:
         db.close()
+    from .services import replication
+    db = SessionLocal()
+    try:
+        n = replication.backfill(db)
+        if n:
+            print(f"[replication] assigned sync ids to {n} existing row(s)")
+    finally:
+        db.close()
     from .services import scheduler
     scheduler.start()
     print(f"[{config.APP_NAME}] v{config.APP_VERSION} ready — database: {config.redacted_db_url()}")
@@ -102,6 +110,24 @@ app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, session_cook
                    max_age=60 * 60 * 24 * 30, same_site="lax", https_only=config.SESSION_COOKIE_SECURE)
 
 
+# The apps call /api/v1 with bearer tokens (never cookies), so any origin may.
+_CORS = {"access-control-allow-origin": "*", "access-control-allow-headers": "Authorization, Content-Type",
+         "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS", "access-control-max-age": "86400"}
+
+
+@app.middleware("http")
+async def api_cors(request: Request, call_next):
+    if not request.url.path.startswith("/api/v1/"):
+        return await call_next(request)
+    if request.method == "OPTIONS":
+        from fastapi.responses import Response
+        return Response(status_code=204, headers=_CORS)
+    resp = await call_next(request)
+    for k, v in _CORS.items():
+        resp.headers[k] = v
+    return resp
+
+
 @app.exception_handler(StarletteHTTPException)
 async def http_error(request: Request, exc: StarletteHTTPException):
     if request.url.path.startswith(("/api/", "/ebay/account-deletion", "/static/")):
@@ -122,8 +148,8 @@ def health():
         return JSONResponse({"status": "error", "error": str(exc)}, status_code=503)
 
 
-from .routers import account, auth, linking, locations, pwa, recon, data, ebay_setup, inventory, ledger, reports, sales, system  # noqa: E402
+from .routers import account, api_v1, auth, linking, locations, pwa, recon, data, ebay_setup, inventory, ledger, reports, sales, system  # noqa: E402
 
-for r in (pwa.router, auth.router, account.router, locations.router, recon.router, linking.router, inventory.router, sales.router, ledger.router, reports.router, ebay_setup.router,
+for r in (api_v1.router, api_v1.print_router, pwa.router, auth.router, account.router, locations.router, recon.router, linking.router, inventory.router, sales.router, ledger.router, reports.router, ebay_setup.router,
           system.router, data.router):
     app.include_router(r)

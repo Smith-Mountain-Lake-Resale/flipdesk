@@ -86,3 +86,33 @@ async def listing_link(ebay_item_id: str, request: Request, db: Session = Depend
 # templates use this to decide between "Link to inventory" and "change"
 from ..web import templates as _templates  # noqa: E402
 _templates.env.globals["is_placeholder"] = linking.is_placeholder
+
+
+@router.get("/api/search/all")
+def api_search_all(request: Request, db: Session = Depends(get_db)):
+    """Global search (Ctrl/⌘-K): items, eBay listings, shelf locations and sales."""
+    from sqlalchemy import or_
+
+    from ..models import Location, Sale
+    q = (request.query_params.get("q") or "").strip()[:120]
+    if len(q) < 2:
+        return JSONResponse({"groups": []})
+    groups = []
+    items = linking.search_items(db, q, include_sold=True, limit=6)
+    if items:
+        groups.append({"label": "Inventory", "rows": [{"label": r["label"], "sub": r["sub"], "href": f"/inventory/{r['value']}",
+                                                       "img": r["img"]} for r in items]})
+    lst = linking.search_listings(db, q, include_ended=True, limit=5)
+    if lst:
+        groups.append({"label": "eBay listings", "rows": [{"label": r["label"], "sub": r["sub"], "img": r["img"],
+                                                           "href": f"/listings?show=all&q={r['value']}"} for r in lst]})
+    like = f"%{q}%"
+    locs = db.query(Location).filter(or_(Location.name.ilike(like), Location.code.ilike(like))).order_by(Location.name).limit(5).all()
+    if locs:
+        groups.append({"label": "Locations", "rows": [{"label": l.name, "sub": l.code, "href": f"/locations/{l.code}"} for l in locs]})
+    sales = (db.query(Sale).filter(or_(Sale.title.ilike(like), Sale.order_id.ilike(like), Sale.buyer_username.ilike(like)))
+             .order_by(Sale.sale_date.desc()).limit(5).all())
+    if sales:
+        groups.append({"label": "Sales", "rows": [{"label": s.title or s.order_id, "href": f"/sales/{s.id}",
+                                                   "sub": f"{s.sale_date:%b %d, %Y} · {s.marketplace} · ${(s.sale_price or 0):,.2f}"} for s in sales]})
+    return JSONResponse({"groups": groups})

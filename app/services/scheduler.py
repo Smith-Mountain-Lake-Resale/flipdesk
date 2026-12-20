@@ -98,6 +98,11 @@ def _backup(db):
     return run_backup(db)
 
 
+def _compact_sync(db):
+    from . import replication
+    return f"compacted {replication.compact(db)} app-sync change record(s)"
+
+
 JOBS = {
     "sync_listings": _sync_listings,
     "sync_orders": _sync_orders,
@@ -107,6 +112,7 @@ JOBS = {
     "promote": _promote,
     "tiers": _tiers,
     "best_offer": _best_offer,
+    "compact_sync": _compact_sync,
     "backup": _backup,
 }
 
@@ -135,6 +141,7 @@ def reschedule() -> None:
     _sched.add_job(run_job, "interval", args=["promote"], id="promote", hours=6)
     _sched.add_job(run_job, "interval", args=["tiers"], id="tiers", hours=6, minutes=7)
     _sched.add_job(run_job, "interval", args=["best_offer"], id="best_offer", hours=6, minutes=13)
+    _sched.add_job(run_job, "cron", args=["compact_sync"], id="compact_sync", hour=3, minute=41)
     if settings.get("BACKUP_ENABLED"):
         _sched.add_job(run_job, "cron", args=["backup"], id="backup",
                        hour=int(settings.get("BACKUP_HOUR")) % 24, minute=17)

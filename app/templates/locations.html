@@ -33,7 +33,7 @@
       {% endif %}
     </form>
   </div>
-  <div class="card">
+  <div class="card" id="form">
     <h2>Add locations</h2>
     <form method="post" action="/locations/new">{{ csrf_input() }}
       <div class="field"><label>Names, one per line</label><textarea name="names" rows="6" placeholder="Garage shelf A&#10;Tote 1-12&#10;Closet bin 01-05"></textarea>

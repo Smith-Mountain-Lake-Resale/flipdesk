@@ -15,65 +15,119 @@
 <link rel="icon" href="/static/icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/app.css?v={{ V }}">
+<script>try{if(JSON.parse(localStorage.getItem("fd.nav.rail")||"false"))document.documentElement.classList.add("rail")}catch(e){}</script>
 <script src="/static/chart.umd.min.js?v={{ V }}" defer></script>
 <script src="/static/app.js?v={{ V }}" defer></script>
 </head>
 <body>
-{% macro nav(href, label, match=None, badge=None, exact=False, exclude=None) -%}
+{% from "_icons.html" import icon %}
+{% macro nav(href, label, ic, match=None, badge=None, exact=False, exclude=None) -%}
 {%- set m = match or href -%}
 {%- set on = (path == m or (not exact and m != '/' and path.startswith(m))) and not (exclude and path.startswith(exclude)) -%}
-<a href="{{ href }}" class="{{ 'on' if on else '' }}"><span>{{ label }}</span>{% if badge %}<span class="badge">{{ badge }}</span>{% endif %}</a>
+<a href="{{ href }}" class="{{ 'on' if on else '' }}" title="{{ label }}"{% if on %} aria-current="page"{% endif %}>{{ icon(ic) }}<span class="lbl">{{ label }}</span>{% if badge %}<span class="badge">{{ badge }}</span>{% endif %}</a>
 {%- endmacro %}
+{% macro group(key, label, prefixes) -%}
+{%- set here = namespace(on=false) -%}{%- for p in prefixes %}{% if path.startswith(p) %}{% set here.on = true %}{% endif %}{% endfor -%}
+<details class="grp{{ ' here' if here.on }}" data-grp="{{ key }}" open><summary><span class="lbl">{{ label }}</span>{{ icon('chevron', 'chev') }}</summary><div class="grp-body">{{ caller() }}</div></details>
+{%- endmacro %}
+{%- set sections = [('/inventory/reconcile', 'Inventory'), ('/inventory', 'Inventory'), ('/locations', 'Inventory'), ('/scan', 'Inventory'), ('/l/', 'Inventory'), ('/listings', 'Inventory'), ('/bulk-buys', 'Inventory'),
+   ('/sales', 'Money'), ('/ledger', 'Money'), ('/mileage', 'Money'), ('/reports', 'Money'),
+   ('/automations', 'Automations'), ('/issues', 'Automations'), ('/notifications', 'Automations'), ('/jobs', 'Automations'),
+   ('/settings', 'Settings'), ('/data', 'Settings'), ('/account', 'Account')] -%}
+{%- set crumb = namespace(v='') -%}{%- for p, lab in sections %}{% if not crumb.v and path.startswith(p) %}{% set crumb.v = lab %}{% endif %}{% endfor -%}
 {% if user and enrolling %}
 <main class="main" style="max-width:900px;margin:0 auto">{% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}{{ self.content() }}</main>
 {% elif user %}
 <div class="layout">
-  <header class="mtop">
-    <button type="button" class="mnav" aria-label="Open menu" data-nav-toggle>☰</button>
-    <a href="/" class="brand" style="padding:0"><span class="dot">⇄</span>{{ APP_NAME }}</a>
-    <span class="spacer"></span>
-    <a href="/scan" class="mnav" aria-label="Scan a shelf label" style="font-size:19px;text-decoration:none">📷</a>
-    {% if unread %}<a href="/notifications" class="badge" aria-label="{{ unread }} unread alerts">{{ unread }}</a>{% endif %}
-  </header>
   <div class="scrim" data-nav-toggle></div>
-  <aside class="side">
-    <div class="brand"><span class="dot">⇄</span>{{ APP_NAME }}</div>
+  <aside class="side" id="side" aria-label="Main menu">
+    <div class="side-head">
+      <a href="/" class="brand"><span class="dot">⇄</span><span class="lbl">{{ APP_NAME }}</span></a>
+      <button type="button" class="icon-btn rail-toggle" data-rail-toggle title="Collapse menu" aria-label="Collapse menu">{{ icon('collapse') }}</button>
+      <button type="button" class="icon-btn nav-close" data-nav-toggle aria-label="Close menu">{{ icon('x') }}</button>
+    </div>
+    <button type="button" class="side-search" data-palette title="Search (Ctrl K)">{{ icon('search') }}<span class="lbl">Search…</span><kbd class="lbl">Ctrl K</kbd></button>
     <nav>
-      {{ nav('/', 'Dashboard') }}
-      <div class="sec">Inventory</div>
-      {{ nav('/inventory', 'Inventory', exclude='/inventory/reconcile') }}
-      {{ nav('/inventory/reconcile', 'Reconciliation sheet') }}
-      {{ nav('/locations', 'Locations & labels') }}
-      {{ nav('/scan', '📷 Scan shelf label') }}
-      {{ nav('/listings', 'eBay listings') }}
-      {{ nav('/bulk-buys', 'Bulk buys') }}
-      <div class="sec">Money</div>
-      {{ nav('/sales', 'Sales') }}
-      {{ nav('/ledger', 'Expense ledger') }}
-      {{ nav('/mileage', 'Mileage') }}
-      {{ nav('/reports/income', 'Income statement') }}
-      {{ nav('/reports/tax', 'Tax report') }}
-      <div class="sec">Automation</div>
-      {{ nav('/automations', 'Relist · reprice · promote') }}
-      {{ nav('/issues', 'Error detection') }}
-      {{ nav('/notifications', 'Alerts', badge=unread if unread else None) }}
-      <div class="sec">{{ 'System' if admin else 'You' }}</div>
+      {{ nav('/', 'Dashboard', 'home', exact=True) }}
+      {% call group('inv', 'Inventory', ['/inventory', '/locations', '/scan', '/listings', '/bulk-buys', '/l/']) %}
+      {{ nav('/inventory', 'Inventory', 'box', exclude='/inventory/reconcile') }}
+      {{ nav('/listings', 'eBay listings', 'tag') }}
+      {{ nav('/locations', 'Locations & labels', 'shelf') }}
+      {{ nav('/scan', 'Scan shelf label', 'scan') }}
+      {{ nav('/inventory/reconcile', 'Shelf count sheet', 'check') }}
+      {{ nav('/bulk-buys', 'Bulk buys', 'layers') }}
+      {% endcall %}
+      {% call group('money', 'Money', ['/sales', '/ledger', '/mileage', '/reports']) %}
+      {{ nav('/sales', 'Sales', 'dollar') }}
+      {{ nav('/ledger', 'Expenses', 'receipt') }}
+      {{ nav('/mileage', 'Mileage', 'car') }}
+      {{ nav('/reports/income', 'Income statement', 'chart') }}
+      {{ nav('/reports/tax', 'Tax report', 'file') }}
+      {% endcall %}
+      {% call group('auto', 'Automations', ['/automations', '/issues', '/notifications']) %}
+      {{ nav('/automations', 'Relist · tiers · offers', 'repeat') }}
+      {{ nav('/issues', 'Error detection', 'alert') }}
+      {{ nav('/notifications', 'Alerts', 'bell', badge=unread if unread else None) }}
+      {% endcall %}
       {% if admin %}
-      {{ nav('/settings/ebay', 'eBay connection') }}
-      {{ nav('/settings', 'Settings', exact=True) }}
-      {{ nav('/data', 'Import · export · backup') }}
+      {% call group('sys', 'Settings', ['/settings', '/data']) %}
+      {{ nav('/settings/ebay', 'eBay connection', 'link') }}
+      {{ nav('/settings', 'Settings', 'sliders', exact=True) }}
+      {{ nav('/data', 'Import · export · backup', 'database') }}
+      {% endcall %}
       {% endif %}
-      <a href="#" class="js-install" hidden><span>📲 Install app</span></a>
-      {% if auth_mode != 'none' %}
-      {{ nav('/account', 'My account') }}
-      <a href="/logout"><span>Sign out ({{ user }})</span></a>{% endif %}
     </nav>
+    <div class="side-foot">
+      <a href="#" class="js-install" hidden title="Install app">{{ icon('download') }}<span class="lbl">Install app</span></a>
+      {% if auth_mode != 'none' %}
+      {{ nav('/account', user, 'user') }}
+      <a href="/logout" title="Sign out">{{ icon('logout') }}<span class="lbl">Sign out</span></a>
+      {% endif %}
+      <div class="ver lbl">v{{ APP_VERSION }}</div>
+    </div>
   </aside>
-  <main class="main">
-    {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
-    {% block content %}{% endblock %}
-    <p class="muted small" style="margin-top:40px">{{ APP_NAME }} v{{ APP_VERSION }} · self-hosted · This application uses the eBay API but is not endorsed or certified by eBay, Inc.</p>
-  </main>
+  <div class="mainwrap">
+    <header class="top">
+      <button type="button" class="icon-btn mnav" data-nav-toggle aria-label="Open menu">{{ icon('menu') }}</button>
+      {%- set page_title = self.title()|trim -%}
+      <div class="crumb">{% if crumb.v and crumb.v != page_title %}<span class="muted">{{ crumb.v }}</span><span class="sep">›</span>{% endif %}<b>{{ page_title }}</b></div>
+      <span class="spacer"></span>
+      <button type="button" class="top-search" data-palette aria-label="Search">{{ icon('search') }}<span class="hide-s">Search</span><kbd class="hide-s">Ctrl K</kbd></button>
+      <details class="newmenu">
+        <summary class="btn primary sm" aria-label="Create new">{{ icon('plus') }}<span class="hide-s">New</span></summary>
+        <div class="menu-pop" role="menu">
+          <a href="/inventory/new" role="menuitem">{{ icon('box') }}Add item</a>
+          <a href="/sales/new" role="menuitem">{{ icon('dollar') }}Record a sale</a>
+          <a href="/ledger#form" role="menuitem">{{ icon('receipt') }}Add expense</a>
+          <a href="/mileage#form" role="menuitem">{{ icon('car') }}Log a trip</a>
+          <a href="/locations#form" role="menuitem">{{ icon('shelf') }}New location</a>
+          <a href="/bulk-buys#form" role="menuitem">{{ icon('layers') }}Bulk buy</a>
+          <a href="/scan" role="menuitem">{{ icon('scan') }}Scan a label</a>
+        </div>
+      </details>
+      <a href="/notifications" class="icon-btn bell" aria-label="Alerts{% if unread %} ({{ unread }} unread){% endif %}" title="Alerts">{{ icon('bell') }}{% if unread %}<span class="dotbadge">{{ unread if unread < 100 else '99+' }}</span>{% endif %}</a>
+    </header>
+    <main class="main" id="main">
+      {% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+      {% block content %}{% endblock %}
+      <p class="muted small" style="margin-top:40px">{{ APP_NAME }} v{{ APP_VERSION }} · self-hosted · This application uses the eBay API but is not endorsed or certified by eBay, Inc.</p>
+    </main>
+  </div>
+  <nav class="tabbar" aria-label="Quick navigation">
+    {% set t_inv = path.startswith('/inventory') or path.startswith('/listings') or path.startswith('/locations') or path.startswith('/bulk-buys') %}
+    <a href="/" class="{{ 'on' if path == '/' }}">{{ icon('home') }}<span>Home</span></a>
+    <a href="/inventory" class="{{ 'on' if t_inv }}">{{ icon('box') }}<span>Inventory</span></a>
+    <a href="/scan" class="scan {{ 'on' if path.startswith('/scan') }}" aria-label="Scan">{{ icon('scan') }}<span>Scan</span></a>
+    <a href="/sales" class="{{ 'on' if path.startswith('/sales') }}">{{ icon('dollar') }}<span>Sales</span></a>
+    <button type="button" data-nav-toggle class="{{ 'on' if not (path == '/' or t_inv or path.startswith('/scan') or path.startswith('/sales')) }}">{{ icon('more') }}<span>More</span></button>
+  </nav>
+</div>
+<div class="palette" id="palette" hidden role="dialog" aria-modal="true" aria-label="Search">
+  <div class="pal-box">
+    <div class="pal-in">{{ icon('search') }}<input type="search" placeholder="Search items, listings, locations, sales, pages…" autocomplete="off" spellcheck="false" aria-label="Search"><kbd>Esc</kbd></div>
+    <div class="pal-list" role="listbox"></div>
+    <div class="pal-foot small muted">↑ ↓ to move · Enter to open · <kbd>/</kbd> or <kbd>Ctrl K</kbd> from anywhere</div>
+  </div>
 </div>
 {% else %}
 <main>{% for kind, msg in flashes %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}{% block bare %}{% endblock %}</main>
