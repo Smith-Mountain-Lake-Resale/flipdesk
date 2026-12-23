@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sizes in stock{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Sizes in stock</h1>
+<div class="sub">{{ total }} clothing unit{{ 's' if total != 1 }} in inventory (unlisted and listed), by department and tagged size. Click a size to see the items.</div></div></div>
+{% for dept, sizes, n in rows %}
+<div class="card">
+  <h2>{{ dept }} <span class="muted small">· {{ n }}</span></h2>
+  <div class="row" style="gap:8px;flex-wrap:wrap">
+  {% for size, count in sizes %}
+    <a class="btn sm" href="/inventory?q={{ ('"clothing.size":"' ~ size ~ '"')|urlencode }}">{{ size }} <span class="muted">×{{ count }}</span></a>
+  {% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card"><p class="muted">No clothing in inventory yet. Fill in the Clothing fields on an item to see it here.</p></div>
+{% endfor %}
+{% endblock %}
