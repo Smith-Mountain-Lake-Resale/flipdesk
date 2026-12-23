@@ -8,6 +8,34 @@ Self-hosted inventory and accounting for eBay resellers: eBay sync, real profit 
 
 See: https://github.com/Smith-Mountain-Lake-Resale/flipdesk/issues/12 for Google Play Store Beta testing
 
+
+## Windows & Android apps
+
+Every FlipDesk server from 1.8.0 can sync with **FlipDesk for Windows** and **FlipDesk for Android**. The apps keep a full copy of your inventory, sales, expenses, mileage and shelf locations on the device and work offline: add items with photos at a sale, record sales, log trips. They sync when they can reach the server, and simultaneous edits are merged field by field.
+
+The apps have the same menu and search as the web app. They show each listing's sale tier and Best Offer status, link eBay listings to inventory, and print shelf labels and count sheets through the server.
+
+Connect an app with a one-time pairing code (or QR code) from **My account → Apps & devices**, or by signing in with a local account. Disconnect devices from the same page. The JSON API they use is documented in [docs/APPS_API.md](docs/APPS_API.md).
+
+There is also **FlipDesk Server for Windows**: a Windows installer that runs this same app as a service. It can get a Let's Encrypt certificate, forward router ports with UPnP and keep a DuckDNS / Cloudflare name updated, so eBay can deliver notifications to a home PC.
+
+## Repository layout
+
+Everything is in this one repo:
+
+| Folder | What's in it |
+|---|---|
+| `app/`, `tests/`, `docs/`, `Dockerfile`, `docker-compose*.yml` | The FlipDesk server and web app (Python / FastAPI): the Docker image. |
+| `native/windows-server/` | **FlipDesk Server for Windows**: runs the same `app/` as a Windows service, with a manager window, HTTPS, UPnP and dynamic DNS. |
+| `native/windows-client/` | **FlipDesk for Windows**: the offline-capable app in a native window. |
+| `native/android/` | **FlipDesk for Android**. |
+| `native/shared-app/` | The offline app's screens, shared by the Windows and Android apps. |
+| `native/windows-installer/`, `native/build/`, `native/internal/` | The Windows installers, build script and shared Go code. |
+
+See [native/README.md](native/README.md) for building the apps. One workflow (`.github/workflows/build.yml`) tests everything and builds the Docker image, both Windows installers and the APK. Everything is free and open source (MIT): no license keys.
+
+**One version for everything.** The `VERSION` file at the repo root is the release number for the server, the Docker image and every app (the Windows server, the Windows app and Android). The Windows build and the Android build read it. `python tests/test_versions.py` fails if any hardcoded copy disagrees, and CI refuses a `v*` tag that doesn't match it. To release, change `VERSION`, move the **Unreleased** notes in [CHANGELOG.md](CHANGELOG.md) under the new version, fix what the test reports, and tag `v<VERSION>`. That version's changelog section becomes the GitHub release notes, and `CHANGELOG.md` is attached to the release and installed with both Windows apps.
+
 > This application uses the eBay API but is not endorsed or certified by eBay, Inc. The tax report organizes your records; it isn't tax advice.
 
 ## Live demo
@@ -86,33 +114,6 @@ docker compose up -d
 Your data lives in `./data`, `./config` (and your external database, if used), so replacing the container loses nothing. Tables are upgraded automatically on start. Take a backup (*Import · export · backup → Download full export*) before jumping several versions, and if you've pinned a version tag, change it to the new one first.
 
 
-## Windows & Android apps
-
-Every FlipDesk server from 1.8.0 can sync with **FlipDesk for Windows** and **FlipDesk for Android**. The apps keep a full copy of your inventory, sales, expenses, mileage and shelf locations on the device and work offline: add items with photos at a sale, record sales, log trips. They sync when they can reach the server, and simultaneous edits are merged field by field.
-
-The apps have the same menu and search as the web app. They show each listing's sale tier and Best Offer status, link eBay listings to inventory, and print shelf labels and count sheets through the server.
-
-Connect an app with a one-time pairing code (or QR code) from **My account → Apps & devices**, or by signing in with a local account. Disconnect devices from the same page. The JSON API they use is documented in [docs/APPS_API.md](docs/APPS_API.md).
-
-There is also **FlipDesk Server for Windows**: a Windows installer that runs this same app as a service. It can get a Let's Encrypt certificate, forward router ports with UPnP and keep a DuckDNS / Cloudflare name updated, so eBay can deliver notifications to a home PC.
-
-## Repository layout
-
-Everything is in this one repo:
-
-| Folder | What's in it |
-|---|---|
-| `app/`, `tests/`, `docs/`, `Dockerfile`, `docker-compose*.yml` | The FlipDesk server and web app (Python / FastAPI): the Docker image. |
-| `native/windows-server/` | **FlipDesk Server for Windows**: runs the same `app/` as a Windows service, with a manager window, HTTPS, UPnP and dynamic DNS. |
-| `native/windows-client/` | **FlipDesk for Windows**: the offline-capable app in a native window. |
-| `native/android/` | **FlipDesk for Android**. |
-| `native/shared-app/` | The offline app's screens, shared by the Windows and Android apps. |
-| `native/windows-installer/`, `native/build/`, `native/internal/` | The Windows installers, build script and shared Go code. |
-
-See [native/README.md](native/README.md) for building the apps. One workflow (`.github/workflows/build.yml`) tests everything and builds the Docker image, both Windows installers and the APK. Everything is free and open source (MIT): no license keys.
-
-**One version for everything.** The `VERSION` file at the repo root is the release number for the server, the Docker image and every app (the Windows server, the Windows app and Android). The Windows build and the Android build read it. `python tests/test_versions.py` fails if any hardcoded copy disagrees, and CI refuses a `v*` tag that doesn't match it. To release, change `VERSION`, fix what the test reports, and tag `v<VERSION>`.
-
 ## Getting around
 
 The menu is grouped into **Inventory**, **Money**, **Automations** and **Settings**. Groups fold away and remember it, and on a computer the ⟨ button shrinks the menu to icons. Press **Ctrl K** (⌘K on a Mac) or **/** anywhere to search items, eBay listings, locations, sales and pages, and use **+ New** in the top bar to add an item, record a sale, add an expense, log a trip or make a location. On a phone, the bar along the bottom has Home · Inventory · Scan · Sales · More.
@@ -134,6 +135,7 @@ The menu is grouped into **Inventory**, **Money**, **Automations** and **Setting
 | **Error detection** | Duplicate shipping-label charges, label adjustments, fee credits, failed relists, sync and token problems. |
 | **Alerts** | “Sold — it's on Shelf B3” alerts in-app and via ntfy, Discord, generic webhook (Home Assistant, n8n…) or email. |
 | **Books** | Expense ledger by Schedule C category (with receipts), mileage log at the IRS rate (2026: 72.5¢), income statement by marketplace, tax report (accrual/inventory or cash) with guided data checks and CSV export. |
+| **Plugins** | Add your own item fields, checks, pages, dashboard cards, settings and scheduled jobs without touching FlipDesk's code. Bundled: **Clothing & shoes** (sizes, measurements, flaws, a measurement block and title ideas), **Computers & parts** (CPU, RAM, storage, GPU, battery, locks, testing, spec sheet and title ideas) and **ChatGPT listing assistant** (titles and descriptions from your item details and photo; works with OpenAI or a local Ollama). Plugin fields also show and sync in the Windows and Android apps. Turn them on in **Settings → Plugins**; write your own with [docs/PLUGINS.md](docs/PLUGINS.md). |
 | **Data** | CSV import/export, full JSON export/restore (also migrates SQLite ⇄ PostgreSQL/MySQL), nightly backups. |
 | **Installable app** | Progressive Web App: install it from the browser on Android, iPhone/iPad or desktop for a full-screen app with its own icon, home-screen shortcuts (Add item, Record a sale) and an offline notice. Phone-friendly layout with a slide-out menu. |
 | **Security** | Passkeys (Face ID, Touch ID, Windows Hello, Android, security keys) for passwordless sign-in or as a second factor; local accounts with TOTP two-factor (Google Authenticator, Authy, 1Password…) and single-use recovery codes, an admin switch to require MFA for everyone, OpenID Connect single sign-on with automatic user creation and group-based access/admin rules, admin vs. regular users, brute-force throttling, sign-out-everywhere. |
@@ -351,14 +353,12 @@ python tests/test_passkeys_browser.py  # passkeys in Chromium with a virtual aut
 python tests/test_locations.py   # locations, label layouts (HTML + PDF, QR decode if OpenCV + pdftoppm) and scanning
 python tests/test_recon.py       # reconciliation sheet page + PDF
 python tests/test_linking.py     # type-to-search linking, suggestions and merging
+python tests/test_plugins.py     # plugin system and the bundled plugins (ChatGPT against a mocked API)
 python tests/test_adfees.py      # promoted-listing ad fees matched to their sales
 python tests/test_rules.py       # store-category sale tiers and Best Offer automation
 python tests/test_api_sync.py    # apps API: pairing, offline sync, three-way merge
 python tests/test_api_v2.py      # apps API 1.8 additions: tiers/Best Offer fields, linking, print links
-python tests/test_versions.py    # every part carries the version in VERSION
+python tests/test_versions.py    # every part carries the version in VERSION, and CHANGELOG.md covers it
 ```
-
-**Security updates.** `pip install pip-audit && pip-audit -r requirements.txt` checks the pinned packages against the PyPI/OSV advisory databases. Rebuild with `docker compose build --pull` so the image also picks up the latest Python and Debian security patches.
-
 
 **Security updates.** `pip install pip-audit && pip-audit -r requirements.txt` checks the pinned packages against the PyPI/OSV advisory databases. Rebuild with `docker compose build --pull` so the image also picks up the latest Python and Debian security patches.
