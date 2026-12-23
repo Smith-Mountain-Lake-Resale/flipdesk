@@ -123,6 +123,8 @@ def sync_listings(db: Session, acct: EbayAccount) -> str:
             refresh_item_status(db, lst.item)
     acct.listings_synced_at = now
     db.commit()
+    from ..plugins import host as plugin_host
+    plugin_host.emit("listings.synced", db)
     return f"{count} active listings"
 
 
@@ -208,8 +210,10 @@ def sync_orders(db: Session, acct: EbayAccount) -> str:
     if backfill:
         acct.backfill_done = True
     db.commit()
+    from ..plugins import host as plugin_host
     for s in new_sales:
         _alert_sale(db, s)
+        plugin_host.emit("sale.created", s, db)
     return f"{total} orders processed, {len(new_sales)} new sales"
 
 

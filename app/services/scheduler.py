@@ -145,6 +145,32 @@ def reschedule() -> None:
     if settings.get("BACKUP_ENABLED"):
         _sched.add_job(run_job, "cron", args=["backup"], id="backup",
                        hour=int(settings.get("BACKUP_HOUR")) % 24, minute=17)
+    add_plugin_jobs()
+
+
+def _plugin_job_name(reg) -> str:
+    return f"plugin:{reg.plugin}:{reg.extra['name']}"
+
+
+def _wrap_plugin(reg):
+    def job(db):
+        from ..plugins import host
+        if not host.active(reg.plugin):
+            return "plugin disabled"
+        out = reg.fn(db)
+        return "" if out is None else str(out)
+    return job
+
+
+def add_plugin_jobs(pid: str | None = None) -> None:
+    """Schedule the jobs of loaded plugins (each job checks the plugin is still enabled when it runs)."""
+    from ..plugins import host
+    for reg in host.jobs(pid):
+        name = _plugin_job_name(reg)
+        JOBS[name] = _wrap_plugin(reg)
+        if _sched is not None and _sched.get_job(name) is None:
+            _sched.add_job(run_job, "interval", args=[name], id=name,
+                           hours=reg.extra["hours"], minutes=reg.extra["minutes"])
 
 
 def next_runs() -> dict[str, str]:
