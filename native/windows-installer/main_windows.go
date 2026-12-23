@@ -25,7 +25,7 @@ import (
 
 var (
 	Product = "client"
-	Version = "1.8.0"
+	Version = "1.9.0"
 )
 
 //go:embed payload.zip
