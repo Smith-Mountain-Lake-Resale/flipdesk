@@ -1,0 +1,7 @@
+[plugin]
+id = "clothing"
+name = "Clothing & shoes"
+version = "1.0.0"
+description = "Size, measurement and garment fields for clothing sellers, a measurement block and title ideas for your listings, and a sizes-in-stock page."
+author = "FlipDesk"
+min_flipdesk = "1.9.0"
