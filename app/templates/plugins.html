@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% from "_m.html" import csrf_input, setting_field with context %}{% from "_icons.html" import icon %}
+{% block title %}Plugins{% endblock %}
+{% block content %}
+<div class="topbar"><div><h1>Plugins</h1>
+<div class="sub">Plugins add fields, pages and automations to FlipDesk. Bundled plugins ship with FlipDesk; plugins you add are kept in your config folder (<span class="mono">plugins/</span>).</div></div></div>
+
+{% if locked %}<div class="flash">🔒 Which plugins are on is set by {{ locked }} (<span class="mono">PLUGINS_ENABLED</span>). Change it there and restart FlipDesk.</div>{% endif %}
+<div class="card plugin-list" style="padding:4px 16px">
+  {% for r in rows %}{% set p = r.p %}
+  <div class="plug" id="p-{{ p.id }}">
+    {{ icon('puzzle') }}
+    <div class="body">
+      <div class="row" style="gap:8px;align-items:baseline">
+        <b>{{ p.name }}</b><span class="muted small">v{{ p.version }}{% if p.author %} · {{ p.author }}{% endif %}</span>
+        {% if r.active %}<span class="pill listed">on</span>{% elif r.enabled %}<span class="pill error">error</span>{% else %}<span class="pill">off</span>{% endif %}
+        <span class="pill">{{ p.source }}</span>
+      </div>
+      {% if p.description %}<div class="small" style="margin-top:4px">{{ p.description }}</div>{% endif %}
+      {% if r.active %}<div class="muted small" style="margin-top:4px">
+        {% if r.fields %}{{ r.fields }} item field{{ 's' if r.fields != 1 }}{% endif %}{% if r.jobs %}{{ ' · ' if r.fields }}scheduled: {{ r.jobs|join(', ') }}{% endif %}
+        {% if p.homepage %} · <a href="{{ p.homepage }}" target="_blank" rel="noopener">homepage</a>{% endif %}</div>{% endif %}
+      {% if p.error %}<div class="err">⚠ {{ p.error }}</div>{% endif %}
+      {% if r.runtime_error and r.active %}<div class="err">Last error: {{ r.runtime_error }} — see the server log for details.</div>{% endif %}
+      {% if r.settings %}
+      <details style="margin-top:10px" {{ 'open' if r.settings|selectattr('value', 'equalto', '')|list|length == r.settings|length and r.active }}>
+        <summary>{{ icon('sliders') }} Settings</summary>
+        <form method="post" action="/settings/plugins/{{ p.id }}/settings" style="margin-top:10px">{{ csrf_input() }}
+          <div class="fields">{% for f in r.settings %}{{ setting_field(f) }}{% endfor %}</div>
+          <button class="btn sm primary">Save</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    <div class="row" style="gap:6px;flex:none">
+      {% if r.enabled %}
+      <form method="post" action="/settings/plugins/{{ p.id }}/disable" class="inline">{{ csrf_input() }}<button class="btn sm" {{ 'disabled' if locked }}>Turn off</button></form>
+      {% else %}
+      <form method="post" action="/settings/plugins/{{ p.id }}/enable" class="inline">{{ csrf_input() }}<button class="btn sm primary" {{ 'disabled' if locked or (p.error and p.error.startswith('plugin.toml')) }}>Turn on</button></form>
+      {% endif %}
+      {% if p.source == 'installed' %}
+      <form method="post" action="/settings/plugins/{{ p.id }}/uninstall" class="inline" data-confirm="Remove {{ p.name }}? Values it saved on your items are kept.">{{ csrf_input() }}<button class="btn sm danger">Remove</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <p class="muted" style="padding:12px 0">No plugins found.</p>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h2>Add a plugin</h2>
+  <p class="small">Upload a plugin packaged as a <span class="mono">.zip</span> (a folder with <span class="mono">plugin.toml</span> and its Python code). Uploading a plugin that's already installed replaces it.</p>
+  <p class="small"><b>Only install plugins you trust.</b> A plugin runs inside FlipDesk with full access to your data, your eBay connection and the server.</p>
+  <form method="post" action="/settings/plugins/install" enctype="multipart/form-data" class="row">{{ csrf_input() }}
+    <input type="file" name="file" accept=".zip,application/zip" required><button class="btn primary">Install</button>
+  </form>
+</div>
+
+<details class="card">
+  <summary><b>For plugin authors</b></summary>
+  <p class="small">Plugin API v{{ api_version }}. The full guide is <span class="mono">docs/PLUGINS.md</span> in the FlipDesk source; the bundled plugins are working examples.</p>
+  <h3>Events</h3>
+  <table class="kv">{% for k, v in events.items() %}<tr><th class="mono" style="width:35%">{{ k }}</th><td class="small">{{ v }}</td></tr>{% endfor %}</table>
+  <h3 style="margin-top:12px">Filters</h3>
+  <table class="kv">{% for k, v in filters.items() %}<tr><th class="mono" style="width:35%">{{ k }}</th><td class="small">{{ v }}</td></tr>{% endfor %}</table>
+</details>
+{% endblock %}

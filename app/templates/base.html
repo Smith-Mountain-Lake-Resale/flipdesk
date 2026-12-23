@@ -69,10 +69,17 @@
       {{ nav('/issues', 'Error detection', 'alert') }}
       {{ nav('/notifications', 'Alerts', 'bell', badge=unread if unread else None) }}
       {% endcall %}
+      {% set pnav = plugins().nav_entries(admin) %}
+      {% if pnav %}
+      {% call group('plug', 'Plugins', ['/plugins/']) %}
+      {% for e in pnav %}{{ nav(e.path, e.label, e.icon) }}{% endfor %}
+      {% endcall %}
+      {% endif %}
       {% if admin %}
       {% call group('sys', 'Settings', ['/settings', '/data']) %}
       {{ nav('/settings/ebay', 'eBay connection', 'link') }}
       {{ nav('/settings', 'Settings', 'sliders', exact=True) }}
+      {{ nav('/settings/plugins', 'Plugins', 'puzzle') }}
       {{ nav('/data', 'Import · export · backup', 'database') }}
       {% endcall %}
       {% endif %}

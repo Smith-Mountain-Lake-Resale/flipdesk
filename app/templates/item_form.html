@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}
+{% extends "base.html" %}{% from "_m.html" import csrf_input with context %}{% from "_plugin_fields.html" import plugin_field_inputs with context %}
 {% block title %}{{ 'Add item' if new else 'Edit item' }}{% endblock %}
 {% block content %}
 <div class="topbar"><div><h1>{{ 'Add item' if new else 'Edit item' }}</h1>
@@ -6,6 +6,7 @@
 {% if not new %}<a class="btn" href="/inventory/{{ it.id }}">← Back</a>{% endif %}</div>
 <datalist id="sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
 <datalist id="locations">{% for s in locations %}<option value="{{ s }}">{% endfor %}</datalist>
+{% if errors %}<div class="flash err">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
 <form method="post" enctype="multipart/form-data" action="{{ '/inventory/new' if new else '/inventory/%d/edit'|format(it.id) }}">{{ csrf_input() }}
 <div class="card">
   <div class="field"><label>Title</label><input type="text" name="title" value="{{ it.title or '' }}" required autofocus></div>
@@ -24,6 +25,7 @@
   </div>
   <div class="field"><label>Notes</label><textarea name="notes">{{ it.notes or '' }}</textarea></div>
 </div>
+{{ plugin_field_inputs(it) }}
 <div class="card">
   <h2>Automation for this item</h2>
   <div class="fields">

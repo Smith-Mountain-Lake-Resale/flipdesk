@@ -1,0 +1,42 @@
+{# Custom item fields added by plugins (app/plugins.py). #}
+{% macro plugin_field_inputs(it) -%}
+{% set vals = it.custom %}{% set secs = plugins().sections() %}
+{% for s in secs %}{% set pre = s.plugin ~ '.' %}
+{% set has = [] %}
+{% for k in vals %}{% if k.startswith(pre) %}{% set _ = has.append(k) %}{% endif %}{% endfor %}
+<details class="card plugin-fields" data-plugin="{{ s.plugin }}" {{ 'open' if has or secs|length == 1 }}>
+  <summary><h2 style="display:inline">{{ s.title }}</h2>{% if not has and secs|length > 1 %} <span class="muted small">— tap to fill in</span>{% endif %}</summary>
+  {% if s.description %}<div class="sub" style="margin:8px 0 10px">{{ s.description }}</div>{% endif %}
+  <div class="fields">
+  {% for f in s.fields %}{% set name = 'cf__' ~ s.plugin ~ '__' ~ f.key %}{% set v = vals.get(s.plugin ~ '.' ~ f.key) %}
+    {% if f.type == 'bool' %}
+    <label class="check"{% if f.width == 'full' %} style="grid-column:1/-1"{% endif %}><input type="checkbox" name="{{ name }}" {{ 'checked' if v }}> {{ f.label }}</label>
+    {% else %}
+    <div class="field"{% if f.width == 'full' %} style="grid-column:1/-1"{% endif %}><label>{{ f.label }}{% if f.required %} *{% endif %}</label>
+      {% if f.type == 'select' %}<select name="{{ name }}"><option value="">—</option>{% for o in f.options %}<option {{ 'selected' if v == o }}>{{ o }}</option>{% endfor %}</select>
+      {% elif f.type == 'textarea' %}<textarea name="{{ name }}" placeholder="{{ f.placeholder or '' }}">{{ v if v is not none else '' }}</textarea>
+      {% else %}<div class="row" style="gap:6px;flex-wrap:nowrap"><input style="flex:1" name="{{ name }}" placeholder="{{ f.placeholder or '' }}"
+        type="{{ 'number' if f.type in ('number','integer') else ('date' if f.type == 'date' else 'text') }}"{% if f.type == 'number' %} step="any"{% elif f.type == 'integer' %} step="1"{% endif %}
+        value="{{ (v|string if f.type != 'number' else '%g'|format(v)) if v is not none else '' }}">{% if f.unit_text() %}<span class="muted small">{{ f.unit_text() }}</span>{% endif %}</div>
+      {% endif %}
+      {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}
+    </div>
+    {% endif %}
+  {% endfor %}
+  </div>
+</details>
+{% endfor %}
+{%- endmacro %}
+
+{% macro plugin_field_details(it) -%}
+{% set vals = it.custom %}
+{% for s in plugins().sections() %}{% set rows = [] %}
+  {% for f in s.fields %}{% set v = vals.get(s.plugin ~ '.' ~ f.key) %}{% if v not in (none, '') %}{% set _ = rows.append((f, v)) %}{% endif %}{% endfor %}
+  {% if rows %}
+  <div class="card plugin-fields" data-plugin="{{ s.plugin }}">
+    <h2>{{ s.title }}</h2>
+    <table class="kv">{% for f, v in rows %}<tr><th style="width:40%">{{ f.label }}</th><td>{{ plugin_display(f, v) }}</td></tr>{% endfor %}</table>
+  </div>
+  {% endif %}
+{% endfor %}
+{%- endmacro %}

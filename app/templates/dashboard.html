@@ -79,6 +79,8 @@
     {% else %}<tr><td colspan="8" class="empty">No sales in this period.</td></tr>{% endfor %}
   </table></div>
 </div>
+{% if plugin_cards %}<div class="grid g2" style="margin-top:16px">{% for c in plugin_cards %}
+<div class="card plugin-card" data-plugin="{{ c.plugin }}">{% if c.title %}<h2>{{ c.title }}</h2>{% endif %}{{ c.html }}</div>{% endfor %}</div>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
