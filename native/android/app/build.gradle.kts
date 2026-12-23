@@ -16,12 +16,12 @@ fun secret(name: String): String? = System.getenv(name) ?: ks.getProperty(name)
 
 android {
     namespace = "com.smlresale.flipdesk"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.smlresale.flipdesk"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // one version for the whole repo: /VERSION (e.g. 1.8.0 → versionCode 10800)
         val ver = System.getenv("FLIPDESK_VERSION") ?: rootProject.file("../../VERSION").readText().trim()
         val (maj, min, pat) = ver.split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 } + listOf(0, 0, 0)

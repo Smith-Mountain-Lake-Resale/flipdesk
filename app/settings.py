@@ -62,6 +62,8 @@ REGISTRY: dict[str, tuple] = {
     "BESTOFFER_AUTO_DECLINE_PCT": ("0", "float", False, "bestoffer", "Auto-decline offers below (% of price)", "0 = off. e.g. 70 declines offers under 70%. eBay ignores automatic responses on listings in a markdown sale event."),
     "BESTOFFER_MAX_PER_RUN": ("100", "int", False, "bestoffer", "Max listings per run", ""),
     "STORE_CATEGORIES": ("[]", "json", False, "_internal", "Cached eBay Store categories", ""),
+    # ---- plugins (see app/plugins.py); each plugin adds its own PLUGIN_<ID>_* settings at load time
+    "PLUGINS_ENABLED": ("[]", "json", False, "_internal", "Enabled plugins", "JSON list of plugin ids, e.g. [\"clothing\", \"chatgpt\"]."),
     # ---- alerts
     "ALERT_ON_SALE": ("true", "bool", False, "alerts", "Alert on new sale (with storage location)", ""),
     "ALERT_ON_ISSUES": ("true", "bool", False, "alerts", "Alert on detected errors", "Duplicate label charges, failed relists, etc."),

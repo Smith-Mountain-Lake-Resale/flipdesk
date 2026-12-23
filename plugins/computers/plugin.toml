@@ -1,0 +1,7 @@
+[plugin]
+id = "computers"
+name = "Computers & parts"
+version = "1.0.0"
+description = "Spec fields for computer flippers (CPU, RAM, storage, GPU, screen, battery, OS, locks and testing), CPU name clean-up, title ideas, a copy-ready spec sheet and a dashboard card for machines that still need testing."
+author = "FlipDesk"
+min_flipdesk = "1.9.0"

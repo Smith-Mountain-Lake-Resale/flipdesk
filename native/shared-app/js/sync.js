@@ -89,7 +89,13 @@ async function applyResult(op, res) {
       let rec;
       if (editedSince && !cur._del) {
         rec = rebase(entity, { ...cur, _base: { ...res.record } }, res.record);
-        for (const f of res.conflicts || []) { rec[f] = res.record[f]; rec._base[f] = res.record[f]; }
+        for (const f of res.conflicts || []) {
+          if (f.startsWith("custom.")) {   // plugin field: keep the server's value for that one key
+            const k = f.slice(7), sv = (res.record.custom || {})[k];
+            rec.custom = { ...(rec.custom || {}) }; rec._base.custom = { ...(rec._base.custom || {}) };
+            if (sv === undefined) { delete rec.custom[k]; delete rec._base.custom[k]; } else { rec.custom[k] = sv; rec._base.custom[k] = sv; }
+          } else { rec[f] = res.record[f]; rec._base[f] = res.record[f]; }
+        }
       } else {
         rec = stored(res.record, cur);
       }

@@ -9,6 +9,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
+from ..plugins import PluginError
+from ..plugins import host as plugin_host
 from .. import config
 from ..db import get_db
 from ..models import BulkBuy, Item, ItemEvent, Listing, Sale
@@ -64,8 +66,11 @@ def _filtered(db: Session, p) -> tuple:
         q = q.filter(Item.status == status)
     if p.get("q"):
         like = f"%{p['q'].strip()}%"
-        q = q.filter(or_(Item.title.ilike(like), Item.sku.ilike(like), Item.current_ebay_item_id.ilike(like),
-                         Item.storage_location.ilike(like), Item.source.ilike(like)))
+        conds = [Item.title.ilike(like), Item.sku.ilike(like), Item.current_ebay_item_id.ilike(like),
+                 Item.storage_location.ilike(like), Item.source.ilike(like)]
+        if any(f.searchable for _, f, _ in plugin_host.all_fields()):
+            conds.append(Item.custom_json.ilike(like))      # plugin fields (see app/plugins.py)
+        q = q.filter(or_(*conds))
     if p.get("source"):
         q = q.filter(Item.source == p["source"])
     if p.get("location"):
@@ -84,6 +89,8 @@ def _filtered(db: Session, p) -> tuple:
         q = q.filter(Item.sold_at >= datetime(y, 1, 1), Item.sold_at < datetime(y + 1, 1, 1))
     if p.get("bulk"):
         q = q.filter(Item.bulk_buy_id == int(p["bulk"]))
+    if plugin_host.has_filter("inventory.query"):
+        q = plugin_host.apply_filter("inventory.query", q, p)
     sort = p.get("sort") or "newest"
     order = {
         "newest": Item.id.desc(), "oldest": Item.id.asc(), "title": Item.title.asc(),
@@ -162,6 +169,22 @@ def _apply_item_form(it: Item, f) -> None:
     it.bulk_buy_id = int(bb) if bb else None
 
 
+def _form_ctx(db: Session, it: Item, new: bool, errors: list[str] | None = None) -> dict:
+    return {"it": it, "new": new, "sources": _sources(db), "locations": _locations(db),
+            "bulk_buys": db.query(BulkBuy).order_by(BulkBuy.id.desc()).all(), "errors": errors or []}
+
+
+def _plugin_checks(db: Session, it: Item, f) -> list[str]:
+    """Custom field values from the form + the plugins' item.before_save hooks. Returns error messages."""
+    errors = plugin_host.read_form(it, f)
+    if not errors:
+        try:
+            plugin_host.emit("item.before_save", it, db, "web")
+        except PluginError as exc:
+            errors.append(str(exc))
+    return errors
+
+
 @router.get("/inventory/new")
 def item_new(request: Request, db: Session = Depends(get_db)):
     it = Item(title="", quantity=1, relist_enabled=True, reprice_enabled=True, promote_enabled=True,
@@ -169,8 +192,7 @@ def item_new(request: Request, db: Session = Depends(get_db)):
     bb = request.query_params.get("bulk")
     if bb:
         it.bulk_buy_id = int(bb)
-    return render(request, "item_form.html", {"it": it, "new": True, "sources": _sources(db),
-                                              "locations": _locations(db), "bulk_buys": db.query(BulkBuy).order_by(BulkBuy.id.desc()).all()})
+    return render(request, "item_form.html", _form_ctx(db, it, True))
 
 
 @router.post("/inventory/new")
@@ -178,11 +200,15 @@ async def item_create(request: Request, db: Session = Depends(get_db)):
     f = await form(request)
     it = Item(status="unlisted")
     _apply_item_form(it, f)
+    errors = _plugin_checks(db, it, f)
+    if errors:
+        return render(request, "item_form.html", _form_ctx(db, it, True, errors), 400)
     it.photo = await save_upload(f.get("photo"), "items")
     db.add(it)
     db.flush()
     add_event(db, it, "created", "Added to inventory")
     db.commit()
+    plugin_host.emit("item.saved", it, db, True)
     if f.get("again"):
         return redirect(f"/inventory/new" + (f"?bulk={it.bulk_buy_id}" if it.bulk_buy_id else ""), request,
                         f"Added “{it.title}”. Add another.")
@@ -201,6 +227,8 @@ def item_detail(iid: int, request: Request, db: Session = Depends(get_db)):
     from ..models import Location
     return render(request, "item_detail.html", {"it": it, "events": events, "unlinked": unlinked,
                                                 "next_price": next_price,
+                                                "plugin_panels": plugin_host.panels(it, request, db),
+                                                "title_suggestions": plugin_host.title_suggestions(it),
                                                 "all_locations": db.query(Location).order_by(Location.name).all()})
 
 
@@ -209,8 +237,7 @@ def item_edit(iid: int, request: Request, db: Session = Depends(get_db)):
     it = db.get(Item, iid)
     if not it:
         raise HTTPException(404)
-    return render(request, "item_form.html", {"it": it, "new": False, "sources": _sources(db),
-                                              "locations": _locations(db), "bulk_buys": db.query(BulkBuy).order_by(BulkBuy.id.desc()).all()})
+    return render(request, "item_form.html", _form_ctx(db, it, False))
 
 
 @router.post("/inventory/{iid}/edit")
@@ -220,7 +247,13 @@ async def item_update(iid: int, request: Request, db: Session = Depends(get_db))
         raise HTTPException(404)
     f = await form(request)
     old_cost = it.cost
-    _apply_item_form(it, f)
+    with db.no_autoflush:
+        _apply_item_form(it, f)
+        errors = _plugin_checks(db, it, f)
+        if errors:
+            resp = render(request, "item_form.html", _form_ctx(db, it, False, errors), 400)
+            db.rollback()
+            return resp
     photo = await save_upload(f.get("photo"), "items")
     if photo:
         it.photo = photo
@@ -229,6 +262,7 @@ async def item_update(iid: int, request: Request, db: Session = Depends(get_db))
     db.flush()
     refresh_item_status(db, it)
     db.commit()
+    plugin_host.emit("item.saved", it, db, False)
     return redirect(f"/inventory/{iid}", request, "Saved.")
 
 
@@ -243,6 +277,7 @@ async def item_delete(iid: int, request: Request, db: Session = Depends(get_db))
             s.item_id = None
         db.delete(it)
         db.commit()
+        plugin_host.emit("item.deleted", iid, db)
     return redirect("/inventory", request, "Item deleted.")
 
 

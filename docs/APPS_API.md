@@ -2,7 +2,8 @@
 
 Used by FlipDesk for Windows and FlipDesk for Android (repo `flipdesk-native`). Available on
 every FlipDesk server from **1.7.0** — the Docker image and FlipDesk Server for Windows alike.
-API level 2 (server **1.8.0**) adds the items below marked *(api 2)*; `GET /server` reports the level as `api`.
+API level 2 (server **1.8.0**) adds the items below marked *(api 2)*; API level 3 (server **1.9.0**) adds plugin
+fields, marked *(api 3)*. `GET /server` reports the level as `api`.
 
 All endpoints live under `/api/v1/`, speak JSON, allow any origin (CORS) and authenticate with
 `Authorization: Bearer <token>` — never the browser session cookie.
@@ -70,3 +71,21 @@ link, and listings are read-only.
   `best_offer`, `pending_relist`
 
 Apps should only send the api-2 item fields to api-2 servers: an older server rejects unknown fields.
+
+## Plugin fields (api 3)
+
+Server plugins (see [PLUGINS.md](PLUGINS.md)) can add fields to items. The apps show them without knowing the plugin:
+
+* `GET /meta` → `custom_fields`: a list of sections
+  `{plugin, title, description, fields: [{key, label, type, options, unit, help, placeholder, required, list_column, width}]}`.
+  `key` is the full key (`"clothing.size"`); `type` is `text`, `textarea`, `number`, `integer`, `select`, `bool` or `date`.
+  `GET /meta` → `plugins`: `[{id, name, version}]` of the plugins that are turned on.
+* `items` → `custom` *(writable)*: the values as one object, `{"clothing.size": "M", "computers.ram_gb": 16}`. Empty values
+  are left out; a `bool` is `true` or absent.
+* Push it like any field (`{"custom": {"old": {…}, "new": {…}}}`): the server merges it **key by key** against `old`. A key
+  that was also changed on the server is reported in `conflicts` as `custom.<plugin>.<field>` and keeps the server's
+  value; other keys still apply (`status: "merged"`). Values are validated like the web form and every plugin's
+  `item.before_save` hook runs, so a refused value rejects the operation with the plugin's message.
+* Values of fields whose plugin is turned off are kept and returned; send them back unchanged.
+
+Only send `custom` to api-3 servers.

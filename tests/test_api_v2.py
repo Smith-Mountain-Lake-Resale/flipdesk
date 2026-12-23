@@ -38,7 +38,7 @@ def main():
                                "_csrf": tok(c, "/setup")})
         r = c.post("/api/v1/auth/login", json={"username": "admin", "password": "password123", "device_name": "PC"})
         H = {"Authorization": f"Bearer {r.json()['token']}"}
-        assert r.json()["server"]["api"] == 2
+        assert r.json()["server"]["api"] >= 2
         now = utcnow()
         with SessionLocal() as db:
             settings.set_many(db, {"STORE_CATEGORIES": json.dumps([{"id": "501", "name": "Not on Sale"}, {"id": "510", "name": "10% Off"}]),

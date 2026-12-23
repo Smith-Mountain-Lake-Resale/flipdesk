@@ -20,7 +20,7 @@ import (
 	sharedapp "github.com/Smith-Mountain-Lake-Resale/flipdesk/native/shared-app"
 )
 
-var AppVersion = "1.8.0"
+var AppVersion = "1.9.0"
 
 const defaultPort = 47811 // the app's origin - keep it stable or the local database looks empty
 

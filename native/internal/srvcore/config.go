@@ -17,7 +17,7 @@ import (
 )
 
 // Version is the FlipDesk release (repo VERSION file); the build sets it with -ldflags -X.
-var Version = "1.8.0"
+var Version = "1.9.0"
 
 type HTTPSConfig struct {
 	Mode     string `json:"mode"`      // off | acme | selfsigned | custom

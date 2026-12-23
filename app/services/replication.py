@@ -30,7 +30,7 @@ from ..models import (BulkBuy, Expense, Item, Listing, Location, MileageEntry, S
                       new_uuid)
 from ..util import parse_date, parse_iso, to_float, utcnow
 
-API_VERSION = 2   # 2: sale tiers / Best Offer fields, /actions/link, /print-link
+API_VERSION = 3   # 2: sale tiers / Best Offer fields, /actions/link, /print-link; 3: item "custom" (plugin fields)
 EPOCH_KEY = "SYNC_EPOCH"
 FLOOR_KEY = "SYNC_FLOOR"
 TOMBSTONE_DAYS = 180
@@ -55,6 +55,8 @@ def _ser(kind: str, v: Any) -> Any:
         return int(v)
     if kind == "bool":
         return bool(v)
+    if kind == "json":
+        return dict(v) if isinstance(v, dict) else v
     return v
 
 
@@ -92,6 +94,8 @@ def _parse(kind: str, v: Any, maxlen: int | None = None) -> Any:
 
 def _same(kind: str, a: Any, b: Any) -> bool:
     """Compare two *serialized* values."""
+    if kind == "json":
+        return (a or {}) == (b or {})
     if kind == "float" and a is not None and b is not None:
         try:
             return abs(float(a) - float(b)) < 0.00005
@@ -146,7 +150,7 @@ _spec(Spec("bulk_buys", BulkBuy,
 
 _ITEM_WRITABLE = {"sku", "title", "quantity", "cost", "source", "purchase_date", "location_uuid", "category", "brand",
                   "condition", "notes", "bulk_buy_uuid", "original_price", "min_price", "relist_enabled",
-                  "reprice_enabled", "promote_enabled", "tier_enabled", "best_offer_enabled", "status"}
+                  "reprice_enabled", "promote_enabled", "tier_enabled", "best_offer_enabled", "status", "custom"}
 _spec(Spec("items", Item,
            {"id": "int", "sku": "str", "title": "str", "status": "str", "quantity": "int", "quantity_sold": "int",
             "cost": "float", "source": "str", "purchase_date": "date", "storage_location": "str",
@@ -155,6 +159,7 @@ _spec(Spec("items", Item,
             "original_price": "float", "min_price": "float", "relist_enabled": "bool", "reprice_enabled": "bool",
             "promote_enabled": "bool", "tier_enabled": "bool", "best_offer_enabled": "bool", "tier_since": "datetime",
             "listed_at": "datetime", "sold_at": "datetime", "written_off_at": "date",
+            "custom": "json",          # plugin field values {"<plugin>.<field>": value} - merged key by key
             "created_at": "datetime", "updated_at": "datetime"},
            writable=_ITEM_WRITABLE, required={"title"},
            maxlen={"sku": 120, "title": 500, "source": 255, "category": 255, "brand": 255, "condition": 80},
@@ -476,6 +481,13 @@ def _assign(ctx: Ctx, spec: Spec, obj, name: str, value: Any) -> None:
             raise Rejected(f"{name}: unknown {target} {value}")
         setattr(obj, spec.refs[name], rid)
         return
+    if kind == "json":
+        from ..plugins import host
+        try:
+            setattr(obj, name, host.clean_custom(value or {}))
+        except ValueError as exc:
+            raise Rejected(f"{name}: {exc}") from None
+        return
     parsed = _parse(kind, value, spec.maxlen.get(name))
     setattr(obj, name, parsed)
 
@@ -624,6 +636,25 @@ def _delete(ctx: Ctx, spec: Spec, obj) -> None:
     db.delete(obj)
 
 
+def _merge_json(cur: dict, old: dict, new: dict, name: str, conflicts: list[str]) -> tuple[dict, bool]:
+    if not isinstance(new, dict) or not isinstance(old, dict):
+        raise Rejected(f"{name} must be an object")
+    out, changed = dict(cur), False
+    for key in set(old) | set(new):
+        n, o, c = new.get(key), old.get(key), cur.get(key)
+        if n == o or n == c:        # the app didn't change it, or already agrees with the server
+            continue
+        if o == c:
+            if n in (None, ""):
+                out.pop(key, None)
+            else:
+                out[key] = n
+            changed = True
+        else:
+            conflicts.append(f"{name}.{key}")
+    return out, changed
+
+
 # ----------------------------------------------------------------- one operation
 def _norm_fields(raw: Any) -> dict[str, tuple[Any, Any]]:
     out = {}
@@ -691,6 +722,12 @@ def apply_op(ctx: Ctx, op: dict) -> dict:
             continue
         cur = _current(ctx, spec, obj, name)
         k = spec.fields[name]
+        if k == "json":           # three-way merge key by key, so two devices can edit different fields
+            merged, changed = _merge_json(cur or {}, old or {}, new or {}, name, conflicts)
+            if changed:
+                _assign(ctx, spec, obj, name, merged)
+                applied[name] = merged
+            continue
         if _same(k, cur, new):
             continue
         if _same(k, cur, old):
@@ -700,12 +737,33 @@ def apply_op(ctx: Ctx, op: dict) -> dict:
             conflicts.append(name)
     if created:
         _fill_defaults(ctx, spec, obj)
+    if spec.name == "items" and (created or applied):
+        from ..plugins import PluginError, host
+        try:
+            host.emit("item.before_save", obj, db, "app")
+        except PluginError as exc:
+            raise Rejected(str(exc)) from None
+    if created:
         db.add(obj)
         db.flush()
     _after_write(ctx, spec, obj, created, applied, before)
     db.flush()
     status = "conflict" if conflicts and not applied and not created else ("merged" if conflicts else "applied")
     return {**res, "status": status, "conflicts": conflicts, "record": serialize(spec, obj, ctx.refs)}
+
+
+def _plugin_events(db: Session, op: dict, r: dict) -> None:
+    from ..plugins import host
+    ent = op.get("entity")
+    if r.get("status") not in ("applied", "merged") or ent not in ("items", "sales"):
+        return
+    spec = SPECS[ent]
+    obj = get_by_uuid(db, spec, op.get("uuid")) if op.get("op") != "delete" else None
+    if ent == "items":
+        if obj is not None:
+            host.emit("item.saved", obj, db, op.get("op") == "create")
+    elif obj is not None and op.get("op") == "create":
+        host.emit("sale.created", obj, db)
 
 
 def push(db: Session, ops: list[dict], who: str) -> list[dict]:
@@ -720,6 +778,7 @@ def push(db: Session, ops: list[dict], who: str) -> list[dict]:
                 db.rollback()
             else:
                 db.commit()
+                _plugin_events(db, op, r)
         except (Rejected, ValueError) as exc:
             db.rollback()
             r = {"id": op.get("id"), "entity": op.get("entity"), "uuid": op.get("uuid"), "status": "rejected",

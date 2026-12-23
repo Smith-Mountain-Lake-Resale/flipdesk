@@ -53,10 +53,12 @@ find "$STAGE/python/Lib/site-packages" -name '__pycache__' -prune -exec rm -rf {
 
 echo "==> FlipDesk app"
 mkdir -p "$STAGE/app"
-(cd "$FLIPDESK_APP" && tar --exclude='__pycache__' --exclude='*.pyc' --exclude='Dockerfile' --exclude='docker-compose*' -cf - app) | tar -xf - -C "$STAGE"
+(cd "$FLIPDESK_APP" && tar --exclude='__pycache__' --exclude='*.pyc' --exclude='Dockerfile' --exclude='docker-compose*' -cf - app plugins) | tar -xf - -C "$STAGE"
 cp "$CACHE/flipdesk-server.exe" "$STAGE/"
 cp "$FLIPDESK_APP/LICENSE" "$STAGE/LICENSE.txt"
 cp build/README-server.txt "$STAGE/README.txt"
+cp "$FLIPDESK_APP/CHANGELOG.md" "$STAGE/CHANGELOG.txt"
+cp "$FLIPDESK_APP/docs/PLUGINS.md" "$STAGE/PLUGINS.md"
 rm -f windows-installer/payload.zip
 (cd "$STAGE" && zip -qr -9 "$ROOT/windows-installer/payload.zip" .)
 res windows-installer "FlipDesk Server Setup" "FlipDesk Server $SERVER_VERSION Setup" requireAdministrator "$SERVER_VERSION"
@@ -67,6 +69,7 @@ CSTAGE=$CACHE/client-payload
 rm -rf "$CSTAGE" && mkdir -p "$CSTAGE"
 cp "$CACHE/flipdesk.exe" "$CSTAGE/"
 cp build/README-client.txt "$CSTAGE/README.txt"
+cp "$FLIPDESK_APP/CHANGELOG.md" "$CSTAGE/CHANGELOG.txt"
 cp "$FLIPDESK_APP/LICENSE" "$CSTAGE/LICENSE.txt"
 cp shared-app/vendor/jsQR.LICENSE "$CSTAGE/THIRD-PARTY-jsQR.txt"
 rm -f windows-installer/payload.zip

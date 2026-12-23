@@ -124,13 +124,45 @@ def export_csv(db: Session, kind: str) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     extra = ["cogs", "net_profit"] if kind == "sales" else []
-    w.writerow(cols + extra)
+    from ..plugins import host
+    pkeys = [k for k, _, _ in host.all_fields()] if kind == "inventory" else []
+    filt = kind == "inventory" and host.has_filter("csv.inventory_row")
+    header = cols + extra + pkeys
+    w.writerow(header)
     for row in db.query(model).order_by(model.id).all():
         vals = [_ser(getattr(row, c)) for c in cols]
         if kind == "sales":
             vals += [row.cogs, row.net_profit]
+        if pkeys:
+            cv = row.custom
+            vals += ["yes" if cv.get(k) is True else _ser(cv.get(k)) for k in pkeys]
+        if filt:
+            d = host.apply_filter("csv.inventory_row", dict(zip(header, vals)), row)
+            if list(d.keys()) != header:          # a plugin added columns: extend the header on the fly
+                for k in d:
+                    if k not in header:
+                        header.append(k)
+            vals = [d.get(k) for k in header]
         w.writerow(vals)
-    return buf.getvalue()
+    out = buf.getvalue()
+    if filt:                                       # rewrite the header in case plugins added columns
+        first, _, rest = out.partition("\r\n")
+        hb = io.StringIO()
+        csv.writer(hb).writerow(header)
+        out = hb.getvalue() + rest
+    return out
+
+
+def _custom_from_row(row: dict, item) -> None:
+    """Fill plugin fields from CSV columns named like the field ("clothing.size", "clothing_size" or its label)."""
+    from ..plugins import coerce_value, host
+    vals = item.custom
+    for full, f, _ in host.all_fields():
+        for name in (_norm(full), _norm(f.label), _norm(f.key)):
+            if name in row and row[name] not in (None, ""):
+                vals[full] = coerce_value(f, row[name])
+                break
+    item.custom = vals
 
 
 def _norm(h: str) -> str:
@@ -177,7 +209,9 @@ def _pick(row: dict, field: str):
 def import_csv(db: Session, kind: str, content: bytes) -> tuple[int, list[str]]:
     textdata = content.decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(textdata))
+    from ..plugins import host as plugin_host
     n, errors = 0, []
+    new_items, new_sales = [], []
     for i, raw in enumerate(reader, start=2):
         row = {_norm(k): (v.strip() if isinstance(v, str) else v) for k, v in raw.items() if k}
         try:
@@ -188,11 +222,15 @@ def import_csv(db: Session, kind: str, content: bytes) -> tuple[int, list[str]]:
                 status = (_pick(row, "status") or "unlisted").lower()
                 if status not in ("unlisted", "listed", "sold", "written_off"):
                     status = "unlisted"
-                db.add(Item(title=title, sku=_pick(row, "sku"), cost=to_float(_pick(row, "cost"), None),
-                            quantity=int(to_float(_pick(row, "quantity"), 1) or 1), source=_pick(row, "source"),
-                            purchase_date=parse_date(_pick(row, "purchase_date")),
-                            storage_location=_pick(row, "storage_location"), notes=_pick(row, "notes"),
-                            status=status))
+                it = Item(title=title, sku=_pick(row, "sku"), cost=to_float(_pick(row, "cost"), None),
+                          quantity=int(to_float(_pick(row, "quantity"), 1) or 1), source=_pick(row, "source"),
+                          purchase_date=parse_date(_pick(row, "purchase_date")),
+                          storage_location=_pick(row, "storage_location"), notes=_pick(row, "notes"),
+                          status=status)
+                _custom_from_row(row, it)
+                plugin_host.emit("item.before_save", it, db, "import")
+                db.add(it)
+                new_items.append(it)
             elif kind == "sales":
                 d = parse_iso(_pick(row, "sale_date")) or (
                     datetime.combine(parse_date(_pick(row, "sale_date")), datetime.min.time())
@@ -221,6 +259,7 @@ def import_csv(db: Session, kind: str, content: bytes) -> tuple[int, list[str]]:
                          shipping_cost=to_float(_pick(row, "shipping_cost")) or 0,
                          other_fees=to_float(_pick(row, "other_fees")) or 0, source="import")
                 db.add(s)
+                new_sales.append(s)
                 db.flush()
                 from .sync import refresh_item_status
                 db.refresh(item)
@@ -242,4 +281,8 @@ def import_csv(db: Session, kind: str, content: bytes) -> tuple[int, list[str]]:
         except Exception as exc:
             errors.append(f"Row {i}: {exc}")
     db.commit()
+    for it in new_items:
+        plugin_host.emit("item.saved", it, db, True)
+    for s in new_sales:
+        plugin_host.emit("sale.created", s, db)
     return n, errors

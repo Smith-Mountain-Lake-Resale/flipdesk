@@ -15,6 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -115,7 +117,29 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.__fdDeepLink && window.__fdDeepLink(${JSONObject.quote(link)});", null)
     }
 
-    @Deprecated("Activity back handling")
+    // Back goes through the app's own screens first. Android 13+ (and always when targeting Android 16)
+    // uses OnBackInvokedCallback; it's registered only while there's a page to go back to, so on the
+    // first screen Back leaves the app with the system's predictive-back animation.
+    private var backCallback: OnBackInvokedCallback? = null
+
+    fun updateBackHandling() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val want = web.canGoBack()
+        val cb = backCallback
+        if (want && cb == null) {
+            val c = OnBackInvokedCallback {
+                if (web.canGoBack()) web.goBack()
+                updateBackHandling()
+            }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, c)
+            backCallback = c
+        } else if (!want && cb != null) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
+            backCallback = null
+        }
+    }
+
+    @Deprecated("Activity back handling (Android 12 and older)")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -128,6 +152,11 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ serving the bundled app
     private inner class AppClient : WebViewClient() {
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            super.doUpdateVisitedHistory(view, url, isReload)
+            updateBackHandling()      // the app's screens are #routes, so this runs on every screen change
+        }
+
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url
             if (url.host != HOST) return null // server requests go through the bridge, images may load directly

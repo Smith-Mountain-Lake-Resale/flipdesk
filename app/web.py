@@ -5,6 +5,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import quote
 
+import jinja2
 from fastapi import HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -14,6 +15,42 @@ from .util import money
 
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE / "templates"))
+
+
+class _PluginTemplateLoader(jinja2.BaseLoader):
+    """Serves "plugins/<id>/<name>" from the plugin folder's templates/ directory."""
+
+    def get_source(self, environment, template):
+        from .plugins import host
+        parts = template.split("/")
+        if len(parts) < 3 or parts[0] != "plugins":
+            raise jinja2.TemplateNotFound(template)
+        p = host.plugins.get(parts[1])
+        if p is None:
+            raise jinja2.TemplateNotFound(template)
+        root = (p.path / "templates").resolve()
+        path = (root / "/".join(parts[2:])).resolve()
+        if not str(path).startswith(str(root) + "/") or not path.is_file():
+            raise jinja2.TemplateNotFound(template)
+        mtime = path.stat().st_mtime
+        return path.read_text(), str(path), lambda: path.exists() and path.stat().st_mtime == mtime
+
+
+templates.env.loader = jinja2.ChoiceLoader([templates.env.loader, _PluginTemplateLoader()])
+
+
+def _plugins():
+    from .plugins import host
+    return host
+
+
+def _plugin_display(f, v):
+    from .plugins import display_value
+    return display_value(f, v)
+
+
+templates.env.globals["plugins"] = _plugins
+templates.env.globals["plugin_display"] = _plugin_display
 
 
 def _money(v):
