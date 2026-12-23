@@ -7,7 +7,7 @@ import { Api, ApiError, host, normalizeServer } from "./api.js";
 import { startScanner, parseLocationScan } from "./scan.js";
 import { iconSvg } from "./icons.js";
 
-export const APP_VERSION = "1.8.0";   // keep in step with /VERSION (tests/test_versions.py checks)
+export const APP_VERSION = "1.9.0";   // keep in step with /VERSION (tests/test_versions.py checks)
 
 // ================================================================== html helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -457,6 +457,53 @@ const F = {
   select: (name, label, options, v, extra = "") => html`<div class="field"><label>${label}</label><select name="${name}" ${raw(extra)}>${options.map(([val, l]) => opt(val, l, String(val ?? "") === String(v ?? "")))}</select></div>`,
 };
 
+// ---- plugin fields (custom_fields in /meta, values in item.custom) — FlipDesk server 1.9+
+const customSections = () => (apiLevel() >= 3 && ctx.meta?.custom_fields) || [];
+
+function customDisplay(f, v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (f.type === "bool") return v ? "Yes" : "";
+  return f.unit ? `${v} ${f.unit}` : String(v);
+}
+
+function customInputs(it) {
+  const vals = it?.custom || {};
+  return customSections().map((s) => html`<div class="card"><h3>${s.title}</h3>${s.description ? html`<p class="small muted">${s.description}</p>` : ""}
+    <div class="fgrid">${s.fields.map((f) => {
+      const n = "cf:" + f.key, v = vals[f.key];
+      const lab = f.label + (f.required ? " *" : "") + (f.unit ? ` (${f.unit})` : "");
+      const full = f.width === "full" ? raw(' style="grid-column:1/-1"') : "";
+      if (f.type === "bool") return html`<label class="check"${full}><input type="checkbox" name="${n}" ${v ? raw("checked") : ""}>${f.label}</label>`;
+      if (f.type === "select") return html`<div class="field"${full}><label>${lab}</label><select name="${n}">${[["", "—"], ...f.options.map((o) => [o, o])].map(([val, l]) => opt(val, l, String(val) === String(v ?? "")))}</select></div>`;
+      if (f.type === "textarea") return html`<div class="field" style="grid-column:1/-1"><label>${lab}</label><textarea name="${n}" placeholder="${f.placeholder || ""}">${v ?? ""}</textarea></div>`;
+      const typ = f.type === "number" ? 'type="number" step="any" inputmode="decimal" data-type="num"' : f.type === "integer" ? 'type="number" step="1" inputmode="numeric" data-type="int"' : f.type === "date" ? 'type="date"' : "";
+      return html`<div class="field"${full}><label>${lab}</label><input name="${n}" ${raw(typ)} value="${v ?? ""}" placeholder="${f.placeholder || ""}">${f.help ? html`<div class="help small muted">${f.help}</div>` : ""}</div>`;
+    })}</div></div>`);
+}
+
+/** Move the cf:* form values into d.custom (keeping values of plugins this form didn't show). */
+function takeCustom(d, it) {
+  const keys = Object.keys(d).filter((k) => k.startsWith("cf:"));
+  if (!keys.length) return;
+  const c = { ...(it?.custom || {}) };
+  for (const k of keys) {
+    const key = k.slice(3), v = d[k];
+    delete d[k];
+    if (v === null || v === "" || v === false || (typeof v === "number" && Number.isNaN(v))) delete c[key]; else c[key] = v;
+  }
+  const req = customSections().flatMap((s) => s.fields).filter((f) => f.required && (c[f.key] === undefined));
+  if (req.length) throw new Error(`${req[0].label} is required`);
+  d.custom = c;
+}
+
+function customDetails(it) {
+  const vals = it.custom || {};
+  return customSections().map((s) => {
+    const rows = s.fields.filter((f) => customDisplay(f, vals[f.key]) !== "");
+    return rows.length ? html`<div class="card"><h3>${s.title}</h3><dl class="kv">${rows.map((f) => html`<dt>${f.label}</dt><dd style="white-space:pre-wrap">${customDisplay(f, vals[f.key])}</dd>`)}</dl></div>` : "";
+  });
+}
+
 async function readImage(file, maxSide = 1600) {
   // Downscale big camera photos so they sync quickly and don't fill the device.
   const url = URL.createObjectURL(file);
@@ -534,7 +581,7 @@ on(/^\/inventory$/, async (q) => {
   let rows = S.all("items").map((it) => ({ it, st: M.itemStatus(it) }));
   if (status === "active") rows = rows.filter((r) => r.st === "unlisted" || r.st === "listed");
   else if (status !== "all") rows = rows.filter((r) => r.st === status);
-  if (term) rows = rows.filter(({ it }) => [it.title, it.sku, it.storage_location, it.brand, it.source, it.notes, String(it.id || "")].some((v) => String(v || "").toLowerCase().includes(term)));
+  if (term) rows = rows.filter(({ it }) => [it.title, it.sku, it.storage_location, it.brand, it.source, it.notes, String(it.id || ""), ...Object.values(it.custom || {})].some((v) => String(v ?? "").toLowerCase().includes(term)));
   if (q.nocost) rows = rows.filter(({ it }) => it.cost === null || it.cost === undefined);
   rows.sort((a, b) => String(b.it.created_at || "").localeCompare(String(a.it.created_at || "")));
   const counts = { active: 0, unlisted: 0, listed: 0, sold: 0, written_off: 0, all: 0 };
@@ -589,6 +636,7 @@ on(/^\/inventory\/([\w-]+)$/, async (q, u) => {
           <button class="btn danger" id="del">Delete</button></div>
       </div></div>
       <div>
+        ${customDetails(it)}
         <div class="card"><h3>Sales</h3>${sales.length ? html`<div class="list">${sales.map(saleRow)}</div>` : html`<div class="muted">Not sold yet.</div>`}</div>
         ${listings.length || (st !== "sold" && st !== "written_off") ? html`<div class="card"><div class="row"><h3 style="margin:0">eBay</h3><span class="spacer"></span>
           ${st !== "sold" && st !== "written_off" && !listings.some((l) => l.status === "active") ? html`<button class="btn sm" id="linkebay">${ic("link")} Link an eBay listing</button>` : ""}</div>
@@ -655,6 +703,7 @@ async function itemForm(it, q) {
         ${F.select("condition", "Condition", [["", "—"], ...["New", "New with tags", "New other", "Used", "Pre-owned", "Open box", "Refurbished", "For parts or not working"].map((c) => [c, c])], v.condition)}</div>
       <div class="fgrid">${F.num("original_price", "List price", v.original_price)}${F.num("min_price", "Lowest price (repricing floor)", v.min_price)}</div>
       ${F.area("notes", "Notes", v.notes)}
+      ${customInputs(it).map((c) => html`<div class="cf-section">${c}</div>`)}
       <div class="field"><label>Photo</label>${photo ? html`<div style="margin-bottom:8px">${photo}</div>` : ""}<input type="file" name="photo" accept="image/*" capture="environment"><div id="pv"></div></div>
       <details><summary class="small muted">eBay automations</summary><div style="margin-top:8px">
         ${F.check("relist_enabled", "End & relist before auto-renew", v.relist_enabled)}${F.check("reprice_enabled", "Reprice on relist", v.reprice_enabled)}${F.check("promote_enabled", "Delayed promotion", v.promote_enabled)}
@@ -686,6 +735,7 @@ async function itemForm(it, q) {
     e.preventDefault();
     const d = formValues(f);
     if (!d.title) return toast("A title is required");
+    try { takeCustom(d, it); } catch (err) { return toast(err.message); }
     d.location_uuid = d.location_uuid || null; d.bulk_buy_uuid = d.bulk_buy_uuid || null;
     d.storage_location = d.location_uuid ? S.get("locations", d.location_uuid)?.name : null;
     if (d.quantity === null) d.quantity = 1;

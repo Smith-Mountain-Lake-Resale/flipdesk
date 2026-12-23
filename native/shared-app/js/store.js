@@ -13,7 +13,7 @@ export const WRITABLE = {
   bulk_buys: ["name", "purchase_date", "total_cost", "source", "notes"],
   items: ["sku", "title", "quantity", "cost", "source", "purchase_date", "location_uuid", "category", "brand",
     "condition", "notes", "bulk_buy_uuid", "original_price", "min_price", "relist_enabled", "reprice_enabled",
-    "promote_enabled", "tier_enabled", "best_offer_enabled", "status"],
+    "promote_enabled", "tier_enabled", "best_offer_enabled", "status", "custom"],
   listings: [],
   sales: ["marketplace", "order_id", "sale_date", "quantity", "sale_price", "shipping_charged", "tax_collected",
     "marketplace_fees", "ad_fees", "shipping_cost", "refund_amount", "status", "buyer_city", "buyer_state",
@@ -157,8 +157,17 @@ export async function remove(entity, uuid_) {
   await putMany(entity, [{ ...cur, _del: true, _rev: (cur._rev || 0) + 1, _mtime: new Date().toISOString() }]);
 }
 
+const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+const emptyish = (x) => x === null || x === undefined || x === "" || (isObj(x) && !Object.keys(x).length);
+
 function same(a, b) {
-  if ((a === null || a === undefined || a === "") && (b === null || b === undefined || b === "")) return true;
+  if (emptyish(a) && emptyish(b)) return true;
+  if (isObj(a) || isObj(b)) {   // plugin field values ("custom"): compare key by key
+    if (!isObj(a) || !isObj(b)) return false;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const k of keys) if (!same(a[k], b[k])) return false;
+    return true;
+  }
   if (typeof a === "number" || typeof b === "number") {
     const x = Number(a), y = Number(b);
     if (!Number.isNaN(x) && !Number.isNaN(y)) return Math.abs(x - y) < 0.00005;
