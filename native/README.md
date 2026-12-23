@@ -1,6 +1,6 @@
 # FlipDesk native apps
 
-The Windows and Android apps for FlipDesk. They live in this folder of the main FlipDesk repo, next to the server (`../app`). They need a FlipDesk server **1.7.0 or newer** (Docker or Windows), which adds the apps API ([`../docs/APPS_API.md`](../docs/APPS_API.md)). With a **1.8.0** server, the apps also show sale tiers and Best Offer status, link eBay listings to inventory, and print labels and count sheets. Those features stay hidden when the server is older.
+The Windows and Android apps for FlipDesk. They live in this folder of the main FlipDesk repo, next to the server (`../app`). They need a FlipDesk server **1.7.0 or newer** (Docker or Windows), which adds the apps API ([`../docs/APPS_API.md`](../docs/APPS_API.md)). With a **1.8.0** server, the apps also show sale tiers and Best Offer status, link eBay listings to inventory, and print labels and count sheets. With **1.9.0**, they show and edit the item fields that server plugins add (see [`../docs/PLUGINS.md`](../docs/PLUGINS.md)). Those features stay hidden when the server is older.
 
 | Deliverable | What it is |
 |---|---|
@@ -49,6 +49,12 @@ native/build/build-windows.sh                          # from the repo root → 
 The script downloads a portable CPython 3.12 for Windows (python-build-standalone) and the `win_amd64` wheels, then copies the server's `app/` from this repo. It embeds icons, version info and manifests: the server requires administrator rights, the client runs as the user.
 
 Android: open `android/` in Android Studio, or run `cd android && ./gradlew assembleRelease`. The `shared-app/` folder is copied into the APK's assets automatically. For release signing, set `FLIPDESK_KEYSTORE`, `FLIPDESK_KEYSTORE_PASSWORD`, `FLIPDESK_KEY_ALIAS` and `FLIPDESK_KEY_PASSWORD`; otherwise it's debug-signed.
+
+**Keep one signing key.** Android only installs an update over an existing install when it is signed with the same key, and otherwise makes you uninstall first, which loses anything not yet synced. Use the same release keystore for every build: locally through the variables above, and in CI through the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets (`base64 -w0 flipdesk-release.jks` gives the first one).
+
+**Google Play.** `./gradlew bundleRelease` (and CI) also makes `FlipDesk-Android-<version>.aab`, the app bundle Play Console asks for. It's signed with the same keystore, which Play treats as your **upload key**. When you create the app in Play Console, Play App Signing offers to generate the key that signs what users download, or to use one you provide. If people already sideloaded the APK, choose **Use my own key** and supply `flipdesk-release.jks` (Play's PEPK tool exports it). Their installs can then update from Play without uninstalling. Play requires a new app or update to target Android 16 (API 36); the app targets 36.
+
+**Without Gradle** (no access to Google's servers): `android/build-without-gradle.sh` builds the same APK and app bundle from Ubuntu packages (`android-framework-res zipalign apksigner dalvik-exchange`), bundletool (its `aapt2` is used), an android-36 `android.jar` for compiling, and the Kotlin **1.9** compiler. Kotlin 2's standard library uses invokedynamic lambdas, which need Gradle's desugaring step to run on Android. The script checks the bundle with `bundletool validate`; see its header for the variables.
 
 CI (`.github/workflows/build.yml` at the repo root) runs the server and native tests, builds the Docker image, every installer and the APK, installs the server silently on a Windows runner, and attaches everything to a GitHub release when you push a `v*` tag. Optional secrets for Android release signing: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 
