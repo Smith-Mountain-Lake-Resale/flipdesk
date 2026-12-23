@@ -6,6 +6,28 @@ Each release's section becomes its GitHub release notes. Add changes under **Unr
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-21
+
+### Added
+- **Plugins.** Extend or change FlipDesk without touching its code. A plugin is a folder with a `plugin.toml` and a Python `register(api)` function. It can add:
+  - item fields, shown in the item form and page, inventory columns, search, CSV import/export and the apps
+  - checks and clean-up that run before an item is saved, and can refuse the save
+  - reactions to saved or deleted items, new sales and listing syncs
+  - filters on sale profit, the inventory list, CSV rows and title suggestions
+  - item-page panels, dashboard cards, menu entries and pages of its own
+  - settings (secrets stored encrypted), scheduled jobs, its own storage, alerts and timeline entries
+- **Settings → Plugins** to turn plugins on and off without a restart, change their settings, install a plugin from a .zip and remove it. Errors in a plugin are shown there and never stop FlipDesk or block saving.
+- The full guide for writing plugins: `docs/PLUGINS.md`.
+- Three bundled plugins:
+  - **Clothing & shoes**: department, type, tagged size, size type, color, material, style, New with tags, nine flat measurements in inches or cm, and flaws. It adds a copy-ready measurement block, title ideas and a *Sizes in stock* page.
+  - **Computers & parts**: device, model, CPU, cores, clock, RAM, storage, GPU, screen, OS, battery health and cycles, charger, serial, lock checks and testing. It tidies CPU names, builds a spec sheet and title ideas, and adds a *Computers to test* dashboard card with untested and locked filters for the inventory list.
+  - **ChatGPT listing assistant**: writes a listing title and description from the item's details and photo, and fills empty fields from the photo. It works with the OpenAI API or any OpenAI-compatible server, such as Ollama. It can also draft new items in the background.
+- Apps API level 3: plugin field definitions in `/meta`, and item `custom` values that merge key by key.
+- The Windows and Android apps show and edit plugin fields (offline too) and search them.
+
+### Changed
+- Settings in the side menu has a Plugins entry, and plugins' pages appear in a Plugins menu group.
+
 ## [1.8.0] - 2026-12-19
 
 ### Added
@@ -30,12 +52,14 @@ Each release's section becomes its GitHub release notes. Add changes under **Unr
 - The Windows Server manager shows a live status indicator, a badge when something needs attention, an **Open FlipDesk** button and Ctrl+1–4 to switch sections.
 - One repo for everything: the server at the root, the apps in `native/`. One GitHub workflow tests and builds the Docker image, both Windows installers and the Android APK.
 - One version for everything, in the `VERSION` file. `tests/test_versions.py` and CI check that every part matches it.
-- `native/android/build-without-gradle.sh` builds the APK from Ubuntu packages, for machines that can't reach Google's servers.
+- A Google Play app bundle (`FlipDesk-Android-<version>.aab`) alongside the APK, built by CI and by `native/android/build-without-gradle.sh`.
+- `native/android/build-without-gradle.sh` builds the APK and the Play bundle from Ubuntu packages and bundletool, for machines that can't reach Google's servers.
 - This changelog, which becomes the release notes.
 
 ### Changed
 - The apps and FlipDesk Server for Windows now share the server's version number. Earlier preview builds were 1.0.0–1.2.0.
 - FlipDesk Server for Windows bundles the current Python packages, which include the PyJWT security fix from 1.6.2.
+- Android: targets Android 16 (API 36), as Google Play has required since August 31, 2026. It still runs on Android 8.0 and newer.
 
 ### Removed
 - License keys. Everything is free and open source (MIT): no activation, no key generator.
@@ -43,6 +67,7 @@ Each release's section becomes its GitHub release notes. Add changes under **Unr
 ### Fixed
 - FlipDesk Server for Windows always reported its own version as 1.0.0.
 - The **+ New** menu didn't open on phones.
+- Android: on Android 16 the Back button closed the app instead of going back a screen. Back now uses Android's newer back handling (with the predictive-back animation) and still works the old way on older phones.
 - Android: the top of the app was hidden under the status bar on Android 15. Android 15 always draws apps edge to edge, and the app's spacing for the status bar, navigation bar and keyboard was set on the WebView, which ignores it. It's now set on a container around the WebView.
 
 ## [1.7.0] - 2026-12-14
