@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from ..plugins import host as plugin_host
 from .. import settings
 from ..db import get_db
 from ..models import EbayAccount
@@ -36,6 +37,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         "lbs_json": json.dumps({"labels": [k for k, _ in data["listings_by_source"]],
                                 "count": [v for _, v in data["listings_by_source"]]}),
         "checks": [c for c in reports.data_checks(db, utcnow().year) if c["count"] and c["severity"] == "high"],
+        "plugin_cards": plugin_host.cards(request, db),
     })
 
 

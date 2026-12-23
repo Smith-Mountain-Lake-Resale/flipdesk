@@ -115,6 +115,8 @@ async def sale_create(request: Request, db: Session = Depends(get_db)):
         db.refresh(s.item)
         refresh_item_status(db, s.item)
     db.commit()
+    from ..plugins import host as plugin_host
+    plugin_host.emit("sale.created", s, db)
     return redirect(f"/sales/{s.id}", request, "Sale recorded.")
 
 

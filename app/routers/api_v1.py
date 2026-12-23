@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..plugins import host as plugin_host
 from .. import config, settings
 from ..db import get_db
 from ..models import ApiDevice, Expense, Item, Listing, Location, Notification, User
@@ -175,6 +176,9 @@ def meta(auth: Auth = Depends(require_device)):
                                "accept_pct": float(settings.get("BESTOFFER_AUTO_ACCEPT_PCT") or 0),
                                "decline_pct": float(settings.get("BESTOFFER_AUTO_DECLINE_PCT") or 0)}},
             "print": _print_options(),
+            "custom_fields": plugin_host.meta_fields(),
+            "plugins": [{"id": p.id, "name": p.name, "version": p.version}
+                        for p in plugin_host.plugins.values() if plugin_host.active(p.id)],
             "web_url": settings.get("PUBLIC_URL") or None}
 
 
