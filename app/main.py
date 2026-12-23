@@ -54,6 +54,17 @@ async def lifespan(app: FastAPI):
             print(f"[replication] assigned sync ids to {n} existing row(s)")
     finally:
         db.close()
+    from .plugins import host as plugin_host
+    try:
+        plugin_host.startup(app)
+        n = sum(1 for p in plugin_host.plugins.values() if p.loaded)
+        if n:
+            print(f"[plugins] {n} plugin(s) loaded: {', '.join(sorted(i for i, p in plugin_host.plugins.items() if p.loaded))}")
+        for pid, p in plugin_host.plugins.items():
+            if p.error and pid in plugin_host.enabled_ids():
+                print(f"[plugins] {pid} not loaded: {p.error}")
+    except Exception as exc:  # never block startup
+        print(f"[plugins] plugin loading failed: {exc}")
     from .services import scheduler
     scheduler.start()
     print(f"[{config.APP_NAME}] v{config.APP_VERSION} ready — database: {config.redacted_db_url()}")
@@ -148,8 +159,8 @@ def health():
         return JSONResponse({"status": "error", "error": str(exc)}, status_code=503)
 
 
-from .routers import account, api_v1, auth, linking, locations, pwa, recon, data, ebay_setup, inventory, ledger, reports, sales, system  # noqa: E402
+from .routers import account, api_v1, auth, linking, locations, plugins_admin, pwa, recon, data, ebay_setup, inventory, ledger, reports, sales, system  # noqa: E402
 
 for r in (api_v1.router, api_v1.print_router, pwa.router, auth.router, account.router, locations.router, recon.router, linking.router, inventory.router, sales.router, ledger.router, reports.router, ebay_setup.router,
-          system.router, data.router):
+          system.router, data.router, plugins_admin.router):
     app.include_router(r)

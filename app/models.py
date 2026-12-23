@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json as _json
 import uuid as _uuid
 from datetime import date, datetime
 
@@ -160,11 +161,27 @@ class Item(Base):
     written_off_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    # values of plugin-defined fields, {"<plugin>.<field>": value} (see app/plugins.py)
+    custom_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     bulk_buy: Mapped[BulkBuy | None] = relationship(back_populates="items")
     location: Mapped[Location | None] = relationship(back_populates="items")
     listings: Mapped[list["Listing"]] = relationship(back_populates="item")
     sales: Mapped[list["Sale"]] = relationship(back_populates="item")
+
+    @property
+    def custom(self) -> dict:
+        """Plugin field values. Assign a whole dict to change them (the JSON column is the storage)."""
+        try:
+            v = _json.loads(self.custom_json) if self.custom_json else {}
+            return v if isinstance(v, dict) else {}
+        except ValueError:
+            return {}
+
+    @custom.setter
+    def custom(self, value: dict | None) -> None:
+        clean = {k: v for k, v in (value or {}).items() if v not in (None, "")}
+        self.custom_json = _json.dumps(clean, sort_keys=True, separators=(",", ":")) if clean else None
 
     @property
     def unit_cost(self) -> float | None:
@@ -297,7 +314,9 @@ class Sale(Base):
 
     @property
     def net_profit(self) -> float:
-        return round(self.net_before_cogs - (self.cogs or 0), 2)
+        value = round(self.net_before_cogs - (self.cogs or 0), 2)
+        from .plugins import host     # plugins may adjust profit (filter "sale.net_profit")
+        return host.apply_filter("sale.net_profit", value, self) if host.has_filter("sale.net_profit") else value
 
     @property
     def roi(self) -> float | None:
@@ -447,3 +466,14 @@ class SyncChange(Base):
     uuid: Mapped[str] = mapped_column(String(36), index=True)
     op: Mapped[str] = mapped_column(String(8))  # upsert | delete
     ts: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PluginData(Base):
+    """Small key/value store for plugins (api.store)."""
+    __tablename__ = "plugin_data"
+    __table_args__ = (UniqueConstraint("plugin", "key", name="uq_plugin_data"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plugin: Mapped[str] = mapped_column(String(64), index=True)
+    key: Mapped[str] = mapped_column(String(255))
+    value: Mapped[str | None] = mapped_column(Text, nullable=True)   # JSON
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
