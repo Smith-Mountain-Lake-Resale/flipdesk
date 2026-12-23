@@ -1,0 +1,8 @@
+[plugin]
+id = "chatgpt"
+name = "ChatGPT listing assistant"
+version = "1.0.0"
+description = "Uses the OpenAI API (or any OpenAI-compatible server, such as Ollama) to write listing titles and descriptions from your item details and photo, and to fill in empty item fields from the photo."
+author = "FlipDesk"
+min_flipdesk = "1.9.0"
+requires = ["httpx"]
