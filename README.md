@@ -8,6 +8,7 @@ Self-hosted inventory and accounting for eBay resellers: eBay sync, real profit 
 
 See: https://github.com/Smith-Mountain-Lake-Resale/flipdesk/issues/12 for Google Play Store Beta testing
 
+See: https://github.com/Smith-Mountain-Lake-Resale/flipdesk-ebay-lister for Ebay Listing plugin (Still underdevelopment)
 
 ## Windows & Android apps
 
